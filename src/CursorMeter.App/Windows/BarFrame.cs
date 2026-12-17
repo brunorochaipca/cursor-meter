@@ -21,7 +21,8 @@ internal sealed record BarFrame(
     double Inset,
     bool Transparent,
     bool Glass = false,
-    int GlassStrength = Start11Defaults.DefaultGlassStrength)
+    int GlassStrength = Start11Defaults.DefaultGlassStrength,
+    bool FromStart11 = false)
 {
     public IBrush FillBrush => new ImmutableSolidColorBrush(Fill);
 
@@ -73,7 +74,7 @@ internal sealed record BarFrame(
         {
             return new BarFrame(
                 island.Fill, island.Outline, island.OutlineWidth, island.Radius * pixel, island.Margin * pixel, pixel / 2, true,
-                island.Glass, island.GlassStrength);
+                island.Glass, island.GlassStrength, FromStart11: !island.Windhawk);
         }
 
         // Following Start11 means nothing on another taskbar, where the panel does not offer it either.
@@ -116,6 +117,7 @@ internal sealed record BarFrame(
 
         double radius = settings.Radius >= 0 ? settings.Radius : (island?.Radius ?? 0) * pixel;
         bool transparent = fill.A < 255 || radius > 0 || margin > 0;
-        return new BarFrame(fill, outline, width, radius, margin, inset, transparent, glass, island?.GlassStrength ?? Start11Defaults.DefaultGlassStrength);
+        return new BarFrame(fill, outline, width, radius, margin, inset, transparent, glass, island?.GlassStrength ?? Start11Defaults.DefaultGlassStrength,
+            theme == BarTheme.Start11 && island is { Windhawk: false });
     }
 }

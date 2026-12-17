@@ -15,6 +15,9 @@ internal static class Palette
     public static readonly IImmutableSolidColorBrush Warn = Brush(224, 177, 90);
     public static readonly IImmutableSolidColorBrush Hot = Brush(224, 106, 92);
 
+    /// <summary>The white of the text on the dark islands of Start11 and of the Windows taskbar.</summary>
+    public static readonly IImmutableSolidColorBrush SystemText = Brush(255, 255, 255);
+
     // The same roles on a light island, which Start11 gives the bars when Windows uses the light theme.
     public static readonly IImmutableSolidColorBrush LightText = Brush(27, 27, 27);
     public static readonly IImmutableSolidColorBrush LightMuted = Brush(96, 96, 96);

@@ -2,6 +2,46 @@ using Xunit;
 
 namespace CursorMeter.Tests;
 
+public class DemoQuotasTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 17, 12, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void Two_numbers_set_the_two_pools()
+    {
+        var quotas = DemoQuotas.Parse("18 60", Now)!;
+        Assert.Equal(18, quotas.CursorModelsPercent);
+        Assert.Equal(60, quotas.OtherModelsPercent);
+        Assert.NotNull(quotas.CycleEnd);
+    }
+
+    [Fact]
+    public void One_number_sets_both_pools_and_percent_signs_are_ignored()
+    {
+        var quotas = DemoQuotas.Parse("85%", Now)!;
+        Assert.Equal(85, quotas.CursorModelsPercent);
+        Assert.Equal(85, quotas.OtherModelsPercent);
+    }
+
+    [Fact]
+    public void Values_are_kept_between_0_and_100_and_commas_separate()
+    {
+        var quotas = DemoQuotas.Parse("150,-5\r\n", Now)!;
+        Assert.Equal(100, quotas.CursorModelsPercent);
+        Assert.Equal(0, quotas.OtherModelsPercent);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("abc")]
+    [InlineData("1 2 3")]
+    public void Anything_else_is_not_a_demo(string? text)
+    {
+        Assert.Null(DemoQuotas.Parse(text, Now));
+    }
+}
+
 public class Start11DefaultsTests
 {
     [Fact]

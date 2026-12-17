@@ -37,10 +37,14 @@ internal sealed class BarStyle
     /// The style of the bars. <paramref name="island"/> is set while they are the island of a Windhawk
     /// taskbar: then the Taskbar Island settings decide the text, the padding and the bars.
     /// </summary>
-    public static BarStyle From(AppSettings settings, bool island = false, bool onLight = false) => new()
+    public static BarStyle From(AppSettings settings, bool island = false, bool onLight = false, bool start11 = false) => new()
     {
-        Text = Pick(island ? settings.IslandTextColor ?? settings.TextColor : settings.TextColor, onLight ? Palette.LightText : Palette.Text),
-        Muted = Pick(settings.MutedColor, onLight ? Palette.LightMuted : Palette.Muted),
+        // On an island of Start11 the text is the one of its other islands, white or near black. The status
+        // messages use it too, because the soft grey of the secondary text is hard to read on a coloured island.
+        Text = Pick(island ? settings.IslandTextColor ?? settings.TextColor : settings.TextColor,
+            onLight ? Palette.LightText : start11 ? Palette.SystemText : Palette.Text),
+        Muted = Pick(settings.MutedColor,
+            start11 ? (onLight ? Palette.LightText : Palette.SystemText) : onLight ? Palette.LightMuted : Palette.Muted),
         CursorPool = Pick(settings.CursorColor, onLight ? Palette.LightCursorPool : Palette.CursorPool),
         OtherPool = Pick(settings.OtherColor, onLight ? Palette.LightOtherPool : Palette.OtherPool),
         Warn = Pick(settings.WarnColor, onLight ? Palette.LightWarn : Palette.Warn),

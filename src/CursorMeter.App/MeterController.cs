@@ -87,6 +87,7 @@ internal sealed class MeterController : IDisposable
         _usageTimer.Tick += (_, _) => _ = RefreshAsync();
         _usageTimer.Start();
         SettingsStore.Changed += OnSettingsChanged;
+        WatchDemo();
         _ = RefreshAsync();
         _extra.Start(); // ExtraSpend
     }
@@ -99,6 +100,7 @@ internal sealed class MeterController : IDisposable
         SettingsStore.Changed -= OnSettingsChanged;
         _extra.Dispose(); // ExtraSpend
         _usageTimer.Stop();
+        _demoWatcher?.Dispose();
         _flyout?.Close();
         _about?.Close();
         _settings?.Close();
@@ -416,8 +418,53 @@ internal sealed class MeterController : IDisposable
         }
     }
 
+    private static string DemoPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),
+        "CursorMeter", DemoQuotas.FileName);
+
+    private FileSystemWatcher? _demoWatcher;
+
+    /// <summary>Refreshes as soon as <c>demo.txt</c> appears, changes or goes, so the made up quotas can be tried without waiting.</summary>
+    private void WatchDemo()
+    {
+        try
+        {
+            var directory = Path.GetDirectoryName(DemoPath)!;
+            Directory.CreateDirectory(directory);
+            _demoWatcher = new FileSystemWatcher(directory, DemoQuotas.FileName) { EnableRaisingEvents = true };
+            void Changed(object? sender, FileSystemEventArgs e) => Dispatcher.UIThread.Post(() =>
+            {
+                if (!_disposed)
+                    _ = RefreshAsync();
+            });
+            _demoWatcher.Created += Changed;
+            _demoWatcher.Changed += Changed;
+            _demoWatcher.Deleted += Changed;
+            _demoWatcher.Renamed += Changed;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            // Only a testing aid: without it the real readings carry on.
+        }
+    }
+
+    private static UsageQuotas? ReadDemo()
+    {
+        try
+        {
+            return File.Exists(DemoPath) ? DemoQuotas.Parse(File.ReadAllText(DemoPath), DateTimeOffset.Now) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     private async Task<MeterState> LoadStateAsync()
     {
+        if (ReadDemo() is { } demo)
+            return new MeterState(null, QuotaText.Line(demo), "Dados simulados (demo.txt)", demo);
+
         try
         {
             var session = CursorSession.TryLoadDefault();
