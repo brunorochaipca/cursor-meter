@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.Versioning;
+using Avalonia;
 using Avalonia.Media;
 using Microsoft.Win32;
 
@@ -117,7 +118,27 @@ internal static class WindhawkTheme
             : windhawk?.DockRadius ?? WindhawkTaskbar.FallbackDockRadius;
 
         var fill = Color.FromArgb((byte)Math.Round(255d * Math.Clamp(opacity, 0, 100) / 100), color.R, color.G, color.B);
-        return new IslandLook(fill, null, 1, radius * dpi / 96) { Windhawk = true };
+        var outline = windhawk?.Outline;
+        return new IslandLook(fill, null, outline?.Width ?? 1, radius * dpi / 96)
+        {
+            Windhawk = true,
+            OutlineBrush = outline is null ? null : OutlineBrush(outline),
+        };
+    }
+
+    private static IBrush OutlineBrush(WindhawkOutline outline)
+    {
+        if (outline.Stops.Count == 1)
+            return new SolidColorBrush(Color.Parse(outline.Stops[0].Color));
+
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(outline.Start.X, outline.Start.Y, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(outline.End.X, outline.End.Y, RelativeUnit.Relative),
+        };
+        foreach (var (color, offset) in outline.Stops)
+            brush.GradientStops.Add(new GradientStop(Color.Parse(color), offset));
+        return brush;
     }
 
     /// <summary>The height of the island in device-independent pixels, for a taskbar that high.</summary>

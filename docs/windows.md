@@ -86,6 +86,8 @@ Se personalizas a barra de tarefas com o [Windhawk](https://windhawk.net), as ba
 - do mod **Adaptive Taskbar Island**, `leftReservePx` e `safetyGapPx`. A ilha começa na margem esquerda e nunca passa de `leftReservePx - safetyGapPx` píxeis físicos, por isso nunca se sobrepõe à ilha central, seja qual for a largura que ela tenha. Os valores são os que estão ativos no registo, não os predefinidos do mod;
 - do **Windows 11 Taskbar Styler**, a cor e a opacidade do fundo (`DockBackground`), o raio dos cantos e as folgas de cima e de baixo (`DockTopGap`, `DockBottomGap`). Servem para os valores em **Automático**. Sem o styler, usa `#202020` a 85%, raio 10 e folga 3.
 
+**Contorno da ilha.** Nas constantes de estilo do Windows 11 Taskbar Styler, `IslandOutlineEnabled=1` ativa o contorno e `IslandOutlineEnabled=0` desativa-o. A ilha e a pré-visualização seguem a espessura `IslandOutlineWidth` em DIP e a cor sólida ou o gradiente linear de `IslandOutlineBrush`. Sem estas constantes, a ilha fica sem contorno.
+
 **Sem o Windhawk.** Se o mod Adaptive Taskbar Island não estiver instalado ou estiver desligado, as barras ficam junto à área de notificação, como numa barra de tarefas do Windows. Se o espaço reservado for demasiado estreito para as barras (menos de 96 px), acontece o mesmo.
 
 **Definições da ilha.** Em **Estilo ilha**, podes ajustar a largura, altura, margens esquerda e inferior, raio dos cantos, cor e opacidade do fundo. As medidas usam píxeis independentes do ecrã (DIP). A opção **Automático** segue o Windhawk na altura, margem inferior, raio e opacidade. Para seguir a cor do fundo do Windhawk, usa **Repor** no respetivo campo. O texto, a espessura das barras e as margens internas da ilha são os de **Aspecto geral**. A ilha não se arrasta.

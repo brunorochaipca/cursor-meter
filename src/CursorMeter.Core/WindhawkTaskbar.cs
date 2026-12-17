@@ -29,6 +29,7 @@ public sealed record WindhawkTaskbar(
     public const int DefaultSafetyGapPx = 24;
     public bool DefaultReserveUsed { get; init; }
     public bool DefaultGapUsed { get; init; }
+    public WindhawkOutline? Outline { get; init; }
 
     /// <summary>The look the dock has when the styler does not say: what its DockLike theme draws.</summary>
     public const string FallbackDockColor = "#202020";
@@ -52,6 +53,7 @@ public sealed record WindhawkTaskbar(
         double? radius = null;
         int? top = null;
         int? bottom = null;
+        WindhawkOutline? outline = null;
         if (styler is not null)
         {
             var constants = Constants(styler);
@@ -60,6 +62,7 @@ public sealed record WindhawkTaskbar(
             top = Gap(constants, "DockTopGap");
             bottom = Gap(constants, "DockBottomGap");
             radius = StylerRadius(styler, constants);
+            outline = WindhawkOutline.Read(constants);
         }
 
         return new WindhawkTaskbar(Math.Max(0, left ?? DefaultLeftReservePx), Math.Max(0, gap ?? DefaultSafetyGapPx),
@@ -67,6 +70,7 @@ public sealed record WindhawkTaskbar(
         {
             DefaultReserveUsed = left is null,
             DefaultGapUsed = gap is null,
+            Outline = outline,
         };
     }
 

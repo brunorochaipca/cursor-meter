@@ -24,14 +24,16 @@ internal sealed record BarFrame(
     int GlassStrength = Start11Defaults.DefaultGlassStrength,
     bool FromStart11 = false,
     IslandShape? Shape = null,
-    bool ChosenGlass = false)
+    bool ChosenGlass = false,
+    IBrush? OutlineBrush = null)
 {
     public IBrush FillBrush => new ImmutableSolidColorBrush(Fill);
 
     /// <summary>The box is light and mostly opaque, so the bars need dark text and colours to stay readable.</summary>
     public bool OnLight => Fill.A >= 128 && ((0.2126 * Fill.R) + (0.7152 * Fill.G) + (0.0722 * Fill.B)) / 255 > 0.6;
 
-    public IPen? OutlinePen => Outline is not { } color ? null
+    public IPen? OutlinePen => OutlineBrush is not null ? new Pen(OutlineBrush, OutlineWidth)
+        : Outline is not { } color ? null
         : new Pen(!Glass ? new ImmutableSolidColorBrush(color)
             : ChosenGlass ? ChosenGlassBrush(color, GlassStrength)
             : GlassBrush(color, GlassStrength), OutlineWidth);
@@ -97,9 +99,10 @@ internal sealed record BarFrame(
         if (island is not null && !floating)
         {
             return new BarFrame(
-                island.Fill, island.Outline, island.OutlineWidth, island.Radius * pixel, island.Margin * pixel, pixel / 2, true,
+                island.Fill, island.Outline, island.OutlineWidth, island.Radius * pixel, island.Margin * pixel,
+                island.OutlineBrush is null ? pixel / 2 : island.OutlineWidth / 2, true,
                 island.Glass, island.GlassStrength, FromStart11: !island.Windhawk, Shape: island.Shape,
-                ChosenGlass: island.ChosenGlass);
+                ChosenGlass: island.ChosenGlass, OutlineBrush: island.OutlineBrush);
         }
 
         // Following Start11 means nothing on another taskbar, where the panel does not offer it either.

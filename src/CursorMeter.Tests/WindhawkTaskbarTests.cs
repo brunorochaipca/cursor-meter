@@ -26,6 +26,41 @@ public sealed class WindhawkTaskbarTests
     };
 
     [Fact]
+    public void Island_outline_keeps_the_gradient_direction_colors_and_offsets()
+    {
+        var styler = Styler();
+        styler["styleConstants[4]"] = "IslandOutlineEnabled=1";
+        styler["styleConstants[5]"] = "IslandOutlineWidth=2";
+        styler["styleConstants[6]"] = """
+            IslandOutlineBrush=<LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#EAF8F2" Offset="0"/><GradientStop Color="#A7CBC1" Offset="0.42"/><GradientStop Color="#36B7A9" Offset="1"/></LinearGradientBrush>
+            """;
+
+        var outline = Assert.IsType<WindhawkOutline>(WindhawkTaskbar.Read(Island(), styler).Outline);
+        Assert.Equal(2, outline.Width);
+        Assert.Equal((0d, 0d), outline.Start);
+        Assert.Equal((0d, 1d), outline.End);
+        Assert.Equal(new[] { ("#EAF8F2", 0d), ("#A7CBC1", 0.42), ("#36B7A9", 1d) }, outline.Stops);
+    }
+
+    [Theory]
+    [InlineData("0", "2", "#EAF8F2")]
+    [InlineData("1", "0", "#EAF8F2")]
+    [InlineData("1", "NaN", "#EAF8F2")]
+    [InlineData("1", "2", "<LinearGradientBrush>")]
+    [InlineData("1", "2", "<LinearGradientBrush><GradientStop Color='bad' Offset='0'/></LinearGradientBrush>")]
+    public void Disabled_or_invalid_outline_does_not_affect_the_background(string enabled, string width, string brush)
+    {
+        var styler = Styler();
+        styler["styleConstants[4]"] = $"IslandOutlineEnabled={enabled}";
+        styler["styleConstants[5]"] = $"IslandOutlineWidth={width}";
+        styler["styleConstants[6]"] = $"IslandOutlineBrush={brush}";
+
+        var read = WindhawkTaskbar.Read(Island(), styler);
+        Assert.Null(read.Outline);
+        Assert.Equal("#303A4B", read.DockColor);
+    }
+
+    [Fact]
     public void The_reserve_and_the_gap_come_from_the_island_mod()
     {
         var read = WindhawkTaskbar.Read(Island(400, 30), null);

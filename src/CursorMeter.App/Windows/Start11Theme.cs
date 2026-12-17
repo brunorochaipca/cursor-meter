@@ -13,6 +13,7 @@ internal sealed record IslandLook(Color Fill, Color? Outline, double OutlineWidt
 
     /// <summary>The island of a Windhawk taskbar. Its text, size and padding come from the Taskbar Island settings.</summary>
     public bool Windhawk { get; init; }
+    public IBrush? OutlineBrush { get; init; }
 
     /// <summary>The outline is the glass one of Start11 3: light on the top and left, shadow on the bottom and right.</summary>
     public bool Glass { get; init; }
