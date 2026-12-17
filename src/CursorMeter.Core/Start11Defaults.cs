@@ -52,10 +52,19 @@ public static class Start11Defaults
 
     public static int GlassStrengthOf(int percent) => Math.Clamp(percent, MinGlassStrength, MaxGlassStrength);
 
+    /// <summary>How far the glass outline of Start11 lightens a chosen colour towards white at the default intensity.</summary>
+    public const double GlassLightening = 0.6;
+
     /// <summary>
-    /// Opacity of a chosen outline colour at a glass intensity: full at the default 100% and above, fading
-    /// towards the lowest intensity.
+    /// The colour the glass outline of Start11 actually draws for a chosen outline colour. Measured on the
+    /// island of Start11 3 with the colour schemes (Água, Creme, Flor, Cyber): the line is the chosen colour
+    /// lightened about 60% towards white at the default intensity, which is why it reads as vivid on a dark
+    /// island and pale on a light one. The intensity scales the lightening.
     /// </summary>
-    public static byte GlassAlpha(int strengthPercent) =>
-        (byte)Math.Round(Math.Min(1d, GlassStrengthOf(strengthPercent) / (double)DefaultGlassStrength) * 255);
+    public static (byte R, byte G, byte B) GlassOutline(byte r, byte g, byte b, int strengthPercent)
+    {
+        double t = Math.Clamp(GlassLightening * GlassStrengthOf(strengthPercent) / DefaultGlassStrength, 0d, 0.95);
+        static byte Lighten(byte c, double t) => (byte)Math.Round(c + (255 - c) * t);
+        return (Lighten(r, t), Lighten(g, t), Lighten(b, t));
+    }
 }

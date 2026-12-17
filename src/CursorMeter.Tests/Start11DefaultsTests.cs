@@ -89,13 +89,15 @@ public class Start11DefaultsTests
     }
 
     [Theory]
-    [InlineData(25, 64)]
-    [InlineData(50, 128)]
-    [InlineData(100, 255)]
-    [InlineData(200, 255)]
-    public void A_chosen_outline_colour_is_full_at_the_default_intensity_and_fades_below_it(int percent, int alpha)
+    // Measured on Start11 3: Água (0,130,150) is drawn as about (155,207,221), Flor (194,57,112) as (229,183,205).
+    [InlineData(0, 130, 150, 100, 153, 205, 213)]
+    [InlineData(194, 57, 112, 100, 231, 176, 198)]
+    [InlineData(0, 0, 0, 200, 242, 242, 242)]
+    [InlineData(100, 100, 100, 25, 123, 123, 123)]
+    public void The_glass_outline_lightens_the_chosen_colour_towards_white(
+        int r, int g, int b, int percent, int er, int eg, int eb)
     {
-        Assert.Equal((byte)alpha, Start11Defaults.GlassAlpha(percent));
+        Assert.Equal(((byte)er, (byte)eg, (byte)eb), Start11Defaults.GlassOutline((byte)r, (byte)g, (byte)b, percent));
     }
 
     [Fact]

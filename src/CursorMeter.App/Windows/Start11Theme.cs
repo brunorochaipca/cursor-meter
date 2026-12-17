@@ -55,9 +55,17 @@ internal sealed record Start11Style(
             var (r, g, b, a) = Start11Defaults.AutomaticOutline(LightTheme);
             if (Outline is { } chosen)
             {
-                // A colour chosen, by the user or by a colour scheme, is drawn as it is, all around the
-                // island. Start11 only shades the automatic outline; the intensity fades the chosen one.
-                outline = glass ? Color.FromArgb(Start11Defaults.GlassAlpha(strength), chosen.R, chosen.G, chosen.B) : chosen;
+                // A colour chosen, by the user or by a colour scheme, is drawn as a thin line all around the
+                // island. With the glass on, Start11 lightens it towards white; without it, it is drawn as it is.
+                if (glass)
+                {
+                    var (lr, lg, lb) = Start11Defaults.GlassOutline(chosen.R, chosen.G, chosen.B, strength);
+                    outline = Color.FromRgb(lr, lg, lb);
+                }
+                else
+                {
+                    outline = chosen;
+                }
                 glass = false;
             }
             else
