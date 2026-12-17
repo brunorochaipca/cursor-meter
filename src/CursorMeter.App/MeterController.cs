@@ -432,11 +432,7 @@ internal sealed class MeterController : IDisposable
             var directory = Path.GetDirectoryName(DemoPath)!;
             Directory.CreateDirectory(directory);
             _demoWatcher = new FileSystemWatcher(directory, DemoQuotas.FileName) { EnableRaisingEvents = true };
-            void Changed(object? sender, FileSystemEventArgs e) => Dispatcher.UIThread.Post(() =>
-            {
-                if (!_disposed)
-                    _ = RefreshAsync();
-            });
+            void Changed(object? sender, FileSystemEventArgs e) => Dispatcher.UIThread.Post(() => _ = RefreshAfterDemoChangeAsync());
             _demoWatcher.Created += Changed;
             _demoWatcher.Changed += Changed;
             _demoWatcher.Deleted += Changed;
@@ -446,6 +442,19 @@ internal sealed class MeterController : IDisposable
         {
             // Only a testing aid: without it the real readings carry on.
         }
+    }
+
+    /// <summary>
+    /// The file is announced while it is still being written, and a refresh already running would swallow the
+    /// next one. So wait for the write to finish and for any running refresh, then read it.
+    /// </summary>
+    private async Task RefreshAfterDemoChangeAsync()
+    {
+        await Task.Delay(300);
+        for (int i = 0; i < 100 && _refreshing && !_disposed; i++)
+            await Task.Delay(100);
+        if (!_disposed)
+            await RefreshAsync();
     }
 
     private static UsageQuotas? ReadDemo()

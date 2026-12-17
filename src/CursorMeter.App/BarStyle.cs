@@ -19,6 +19,12 @@ internal sealed class BarStyle
     /// <summary>The empty part of the progress bars and rings.</summary>
     public IBrush Track { get; init; } = Palette.Track;
 
+    /// <summary>
+    /// The text keeps its colour when a pool runs hot, as the text of the other islands of Start11 does. Only the bar
+    /// changes: a red text on an island of any colour, red included, could not be read.
+    /// </summary>
+    public bool PlainText { get; init; }
+
     public double TextSize { get; init; } = BaseTextSize;
     public double WarnAt { get; init; } = AppSettings.DefaultWarnAt;
     public double HotAt { get; init; } = AppSettings.DefaultHotAt;
@@ -50,6 +56,7 @@ internal sealed class BarStyle
         Warn = Pick(settings.WarnColor, onLight ? Palette.LightWarn : Palette.Warn),
         Hot = Pick(settings.HotColor, onLight ? Palette.LightHot : Palette.Hot),
         Track = onLight ? Palette.LightTrack : Palette.Track,
+        PlainText = start11,
         TextSize = island ? settings.IslandTextSize : BaseTextSize * settings.TextScale / 100d,
         Padding = island ? settings.IslandPadding : AppSettings.DefaultIslandPadding,
         BarThickness = island ? settings.IslandBarThickness : AppSettings.DefaultIslandBarThickness,

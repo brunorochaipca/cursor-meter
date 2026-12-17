@@ -256,7 +256,7 @@ internal sealed class QuotaBars : Control
             QuotaTone.Warn => _style.Warn,
             _ => poolColor,
         };
-        return (fill, tone == QuotaTone.Hot ? fill : _style.Text);
+        return (fill, tone == QuotaTone.Hot && !_style.PlainText ? fill : _style.Text);
     }
 
     /// <summary>The percentage the bar is drawn at: the value on its way to the real one, or the real one itself.</summary>
@@ -278,7 +278,7 @@ internal sealed class QuotaBars : Control
             QuotaTone.Warn => _style.Warn,
             _ => poolColor,
         };
-        var textBrush = tone == QuotaTone.Hot ? fill : _style.Text;
+        var textBrush = tone == QuotaTone.Hot && !_style.PlainText ? fill : _style.Text;
         var percent = _style.ShowRemaining && !double.IsNaN(used) ? Math.Max(0, 100 - used) : used;
 
         // A narrow island gives up the long names so the bar keeps some length.
