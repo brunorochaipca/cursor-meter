@@ -126,7 +126,7 @@ internal sealed class SettingsWindow : Window
     private WindhawkTaskbar? _windhawk;
     private Start11Style? _startStyle;
     private bool StartIslands => _startStyle?.Islands == true;
-    private bool _editIsland;
+    private static int _manualRadius = 6;
     private IslandAdvice _advice;
     private bool _rebuilding;
 
@@ -192,15 +192,11 @@ internal sealed class SettingsWindow : Window
     {
         int index = Math.Max(0, _sections.SelectedIndex);
         var (name, preview, build) = _pages[index];
-        bool enteringAppearance = name == AppearancePageName && _heading.Text != name;
         _heading.Text = name;
         _advice = _bars ? TaskbarEmbedder.CheckIsland(Kind) : default;
         _windhawk = _bars && Kind == TaskbarKind.Windhawk ? WindhawkTheme.Current() : null;
         _startStyle = _bars && Kind == TaskbarKind.Start11 ? Start11Theme.Read() : null;
-        if (enteringAppearance)
-            _editIsland = Settings.UseIsland && _advice.Recommended;
-        _editIsland &= name == AppearancePageName && _windhawk is not null;
-        bool vertical = preview && (name == RingPageName || (_advice.Vertical && name != IslandPageName && !_editIsland));
+        bool vertical = preview && (name == RingPageName || (_advice.Vertical && name != IslandPageName));
         _verticalTaskbar.IsVisible = vertical;
         _previewBox.IsVisible = preview && !vertical && (name != IslandPageName || _windhawk is not null || StartIslands || _advice.Recommended);
         _page.Content = build();
@@ -269,7 +265,7 @@ internal sealed class SettingsWindow : Window
         bool box = page == AppearancePageName;
         bool vertical = _verticalTaskbar.IsVisible;
         var preview = vertical ? _rings : _preview;
-        bool islandExample = page == IslandPageName || _editIsland || (!box && !floating && settings.UseIsland && _advice.Recommended);
+        bool islandExample = page == IslandPageName || (!box && !floating && settings.UseIsland && _advice.Recommended);
         if (islandExample && _windhawk is not null)
             _previewBox.IsVisible = _advice.WidthLimit is not { AvailablePx: < WindhawkIsland.MinWidthPx };
         if (!_previewBox.IsVisible && !vertical)
@@ -372,11 +368,20 @@ internal sealed class SettingsWindow : Window
     private Control TaskbarIslandPage()
     {
         if (Kind == TaskbarKind.Start11)
+        {
+            // Off, the bars outside the island use the radius of Aspeto geral. The radius they had is kept for that.
+            var copy = Toggle(Settings.Radius < 0, on => Change(s => s with { Radius = on ? -1 : _manualRadius }));
             return Page(IslandPreference(),
                 Group("Leitura do Start11"),
                 Start11Readings(),
                 Note("Sem espaço, o CursorMeter usa a preferência de Barras flutuantes."),
-                Note("Ajusta o tamanho do texto em Aspeto geral e as cores em Cores."));
+                Group("Cantos"),
+                Card("Copiar cantos da ilha",
+                    "Quando as barras não estão na ilha (por exemplo, flutuantes), ficam com os cantos e a forma da ilha do Start11. Desligado, usam o raio de Aspeto geral.",
+                    copy),
+                MarginsShortcut(),
+                Note("O tamanho do texto está em Aspeto geral e as cores em Cores."));
+        }
         if (_windhawk is not { } windhawk)
             return Page(Reading("não foi possível ler o mod Adaptive Taskbar Island. Confirma se está ativo no Windhawk.", true));
         var island = new List<Control>();
@@ -400,7 +405,7 @@ internal sealed class SettingsWindow : Window
             : $"Aviso: folgas incompletas. Automático usa {WindhawkTaskbar.FallbackDockGap} px por folga em falta.",
             28, 96, Settings.IslandHeight, autoHeight, "{0}", value => Change(s => s with { IslandHeight = value })));
         var preference = new ContentControl { Content = IslandPreference(), HorizontalContentAlignment = HorizontalAlignment.Stretch };
-        island.Add(Card("Margem esquerda", "Distância ao bordo esquerdo do ecrã.",
+        island.Add(Card("Distância ao ecrã", "Distância da ilha ao bordo esquerdo do ecrã.",
             Slide(0, 64, Settings.IslandMarginLeft, "{0}", value =>
             {
                 Change(s => s with { IslandMarginLeft = value });
@@ -413,7 +418,7 @@ internal sealed class SettingsWindow : Window
                     UpdatePreview();
                 }
             })));
-        island.Add(AutoSlideCard("Margem inferior", windhawk.DockBottomGap is null
+        island.Add(AutoSlideCard("Distância à base", windhawk.DockBottomGap is null
             ? $"Aviso: margem não lida. Automático usa {autoMargin} px por predefinição."
             : $"Windhawk: {autoMargin} px.",
             0, 32, Settings.IslandMarginBottom, autoMargin, "{0}", value => Change(s => s with { IslandMarginBottom = value })));
@@ -435,9 +440,17 @@ internal sealed class SettingsWindow : Window
         {
             preference,
             Reading(status, windhawk.DefaultReserveUsed || windhawk.DefaultGapUsed),
-            Note("Para ajustar o texto e as barras, escolhe Ilha do Windhawk em Aspeto geral."),
         };
         cards.AddRange(island);
+        cards.Add(Group("Texto e barras"));
+        cards.Add(Card("Tamanho do texto", "Só na ilha do Windhawk.",
+            Slide(8, 18, Settings.IslandTextSize, "{0} px", value => Change(s => s with { IslandTextSize = value }))));
+        cards.Add(Card("Cor do texto", "Repor usa a cor do texto geral.",
+            ColorField(s => s.IslandTextColor, (s, c) => s with { IslandTextColor = c },
+                () => BarStyle.ColorOf(Settings.TextColor) ?? Palette.Text.Color)));
+        cards.Add(Card("Espessura das barras", "Altura das barras de progresso.",
+            Slide(2, 14, Settings.IslandBarThickness, "{0} px", value => Change(s => s with { IslandBarThickness = value }))));
+        cards.Add(MarginsShortcut());
         cards.Add(ResetButton("Repor a ilha", () => Change(s => s with
         {
             IslandWidth = AppSettings.DefaultIslandWidth,
@@ -447,6 +460,9 @@ internal sealed class SettingsWindow : Window
             IslandRadius = -1,
             IslandBackground = null,
             IslandOpacity = -1,
+            IslandTextSize = AppSettings.DefaultIslandTextSize,
+            IslandTextColor = null,
+            IslandBarThickness = AppSettings.DefaultIslandBarThickness,
         })));
         return Page(cards.ToArray());
     }
@@ -488,30 +504,6 @@ internal sealed class SettingsWindow : Window
     {
         var kind = Kind;
         bool start11 = kind == TaskbarKind.Start11;
-        var target = Card("Personalizar", "Escolhe a apresentação a editar sem mudar o modo ativo.",
-            Combo(["Fora da ilha", "Ilha do Windhawk"], _editIsland ? 1 : 0, index =>
-            {
-                _editIsland = index == 1;
-                ShowPage();
-            }));
-        target.IsVisible = _windhawk is not null;
-        if (_editIsland)
-            return Page(target,
-                Group("Texto e barras"),
-                Card("Tamanho do texto", "Apenas na ilha do Windhawk.",
-                    Slide(8, 18, Settings.IslandTextSize, "{0} px", value => Change(s => s with { IslandTextSize = value }))),
-                Card("Espessura das barras", "Altura das barras de progresso.",
-                    Slide(2, 14, Settings.IslandBarThickness, "{0} px", value => Change(s => s with { IslandBarThickness = value }))),
-                PaddingGroup(),
-                ResetButton("Repor texto e barras", () => Change(s => s with
-                {
-                    IslandTextSize = AppSettings.DefaultIslandTextSize,
-                    PaddingLeft = AppSettings.DefaultPadding,
-                    PaddingRight = AppSettings.DefaultPadding,
-                    PaddingLinked = true,
-                    IslandBarThickness = AppSettings.DefaultIslandBarThickness,
-                })));
-
         // Following Start11 means nothing with another taskbar, so the choice is only offered with Start11.
         // A theme saved earlier and kept is shown as Automático, which is how the bars treat it.
         var theme = Combo(
@@ -529,11 +521,14 @@ internal sealed class SettingsWindow : Window
 
         // Copying the corners of the island only exists with Start11. With another taskbar the box has the
         // radius of the slider, which starts square.
-        var radius = Slide(0, 16, Settings.Radius >= 0 ? Settings.Radius : start11 ? 6 : 0, "{0}", value => Change(s => s with { Radius = value }));
-        var radiusSlider = (Slider)radius.Children[0];
-        var automatic = Toggle(Settings.Radius < 0, on => Change(s => s with { Radius = on ? -1 : (int)radiusSlider.Value }));
+        if (Settings.Radius >= 0)
+            _manualRadius = Settings.Radius;
+        var radius = Slide(0, 16, Settings.Radius >= 0 ? Settings.Radius : start11 ? _manualRadius : 0, "{0}", value =>
+        {
+            _manualRadius = value;
+            Change(s => s with { Radius = value });
+        });
         radius.IsEnabled = !start11 || Settings.Radius >= 0;
-        automatic.IsCheckedChanged += (_, _) => radius.IsEnabled = automatic.IsChecked != true;
 
         var scale = Slide(80, 110, Settings.TextScale, "{0}%", value => Change(s => s with { TextScale = value }));
 
@@ -549,7 +544,8 @@ internal sealed class SettingsWindow : Window
 
         string note = kind switch
         {
-            TaskbarKind.Start11 when StartIslands && Settings.UseIsland => "Consulta os valores lidos do Start11 em Estilo ilha. O tamanho do texto aplica-se também à ilha.",
+            TaskbarKind.Start11 when StartIslands && Settings.UseIsland => "Aspeto das barras fora da ilha. O que é só da ilha está em Estilo ilha. O tamanho do texto aplica-se também à ilha.",
+            _ when _windhawk is not null => "Aspeto das barras fora da ilha. O que é só da ilha do Windhawk está em Estilo ilha.",
             _ => "Aspeto das barras integradas, flutuantes e dos indicadores circulares.",
         };
         string themeText = start11
@@ -557,20 +553,12 @@ internal sealed class SettingsWindow : Window
             : "Automático e Escuro: caixa escura. Transparente: sem fundo, só o texto e as barras.";
         var corners = new List<Control>();
         if (start11)
-        {
-            corners.Add(Card("Copiar cantos da ilha",
-                "Quando as barras não estão na ilha (por exemplo, flutuantes), ficam com os cantos e a forma da ilha do Start11. Desligado, usam o raio abaixo.",
-                automatic));
-            corners.Add(Card("Raio dos cantos", "Em pixels. Só vale com \"Copiar cantos da ilha\" desligado.", radius));
-        }
+            corners.Add(Card("Raio dos cantos", "Em pixels. Só vale com \"Copiar cantos da ilha\" desligado, em Estilo ilha.", radius));
         else
-        {
             corners.Add(Card("Raio dos cantos", "Em pixels, na caixa atrás das barras. Zero são cantos retos.", radius));
-        }
 
         return Page(
             [
-                target,
                 Note(note),
                 Group("Fundo e cantos"),
                 Card("Tema", themeText, theme),
@@ -581,6 +569,23 @@ internal sealed class SettingsWindow : Window
                 Card("Tamanho do texto", "Em relação ao tamanho normal.", scale),
                 PaddingGroup(),
             ]);
+    }
+
+    /// <summary>The margins are one setting for every box, so they live in Aspeto geral. The island page points there.</summary>
+    private Control MarginsShortcut()
+    {
+        var open = new Button { Content = "Abrir em Aspeto geral" };
+        open.Click += (_, _) =>
+        {
+            int index = _pages.FindIndex(page => page.Name == AppearancePageName);
+            if (index >= 0)
+                _sections.SelectedIndex = index;
+        };
+        var panel = new StackPanel { Spacing = 6 };
+        panel.Children.Add(Group("Margens internas"));
+        panel.Children.Add(Card("Margens internas",
+            $"Esquerda {Settings.PaddingLeft} px, direita {Settings.PaddingRight} px. Valem para a ilha e para as outras barras.", open));
+        return panel;
     }
 
     // The inner margins are the same for every island and box, with Start11, Windhawk or the plain taskbar.
@@ -648,10 +653,6 @@ internal sealed class SettingsWindow : Window
 
     private Control ColorsPage()
     {
-        var islandText = Card("Texto da ilha", "Repor usa a cor do texto geral.",
-            ColorField(s => s.IslandTextColor, (s, c) => s with { IslandTextColor = c },
-                () => BarStyle.ColorOf(Settings.TextColor) ?? Palette.Text.Color));
-        islandText.IsVisible = _windhawk is not null;
         bool follows = Kind == TaskbarKind.Start11 && Settings.Theme == BarTheme.Start11;
         var border = ColorCard("Contorno", follows ? "O Start11 controla o contorno." :
             Settings.Outline ? "Aplica-se fora da ilha, quando há contorno próprio." : "Ativa o contorno em Aspeto geral.",
@@ -661,7 +662,6 @@ internal sealed class SettingsWindow : Window
             Note("Seleciona uma amostra ou escreve uma cor em #RRGGBB. Repor recupera a cor original."),
             Group("Texto"),
             ColorCard("Texto", "Os nomes dos grupos e as percentagens.", s => s.TextColor, (s, c) => s with { TextColor = c }, Palette.Text),
-            islandText,
             ColorCard("Texto secundário", "As mensagens de estado, como \"A ler…\" ou \"Abre o Cursor\".", s => s.MutedColor, (s, c) => s with { MutedColor = c }, Palette.Muted),
             Group("Barras e alertas"),
             ColorCard("Cursor Models", "A barra do pool Cursor.", s => s.CursorColor, (s, c) => s with { CursorColor = c }, Palette.CursorPool),
