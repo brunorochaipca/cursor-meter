@@ -66,6 +66,17 @@ public sealed record AppSettings
     /// <summary>Size of the text relative to the default, in percent.</summary>
     public int TextScale { get; init; } = 100;
 
+    // Space between the edge of the box and the text and bars, in device-independent pixels. The right side
+    // starts 2 narrower because the percentages are right aligned and look further in than the names.
+    public const int DefaultPaddingLeft = 8;
+    public const int DefaultPaddingRight = 6;
+
+    /// <summary>Inner margin at the left of the box, on every island and box of the bars.</summary>
+    public int PaddingLeft { get; init; } = DefaultPaddingLeft;
+
+    /// <summary>Inner margin at the right of the box.</summary>
+    public int PaddingRight { get; init; } = DefaultPaddingRight;
+
     public bool Outline { get; init; } = true;
 
     public const int DefaultBarSpacing = 4;
@@ -111,7 +122,6 @@ public sealed record AppSettings
     public const int DefaultIslandWidth = 252;
     public const int DefaultIslandMarginLeft = 8;
     public const int DefaultIslandTextSize = 11;
-    public const int DefaultIslandPadding = 8;
     public const int DefaultIslandBarThickness = 6;
 
     /// <summary>Width of the island. It shrinks to the room the left reserve of the taskbar leaves.</summary>
@@ -140,9 +150,6 @@ public sealed record AppSettings
 
     public int IslandTextSize { get; init; } = DefaultIslandTextSize;
 
-    /// <summary>Space between the edge of the island and what it holds.</summary>
-    public int IslandPadding { get; init; } = DefaultIslandPadding;
-
     public int IslandBarThickness { get; init; } = DefaultIslandBarThickness;
 
     public static AppSettings Default { get; } = new();
@@ -163,7 +170,8 @@ public sealed record AppSettings
             IslandRadius = Auto(IslandRadius, 0, 32),
             IslandOpacity = Auto(IslandOpacity, 0, 100),
             IslandTextSize = Math.Clamp(IslandTextSize, 8, 18),
-            IslandPadding = Math.Clamp(IslandPadding, 0, 24),
+            PaddingLeft = Math.Clamp(PaddingLeft, 0, 32),
+            PaddingRight = Math.Clamp(PaddingRight, 0, 32),
             IslandBarThickness = Math.Clamp(IslandBarThickness, 2, 14),
             IslandBackground = NormalizeColor(IslandBackground),
             IslandTextColor = NormalizeColor(IslandTextColor),
@@ -218,6 +226,15 @@ public sealed record AppSettings
         }
 
         var defaults = Default;
+
+        // Earlier versions kept one padding for the island of Windhawk, with the right side 2 narrower.
+        int? legacyLeft = null, legacyRight = null;
+        if (values.TryGetValue("IslandPadding", out var legacy) && int.TryParse(legacy, NumberStyles.Integer, CultureInfo.InvariantCulture, out var old))
+        {
+            legacyLeft = old;
+            legacyRight = Math.Max(0, old - 2);
+        }
+
         return new AppSettings
         {
             Theme = Enumeration(values, nameof(Theme), defaults.Theme),
@@ -236,12 +253,13 @@ public sealed record AppSettings
             IslandRadius = Number(values, nameof(IslandRadius), defaults.IslandRadius),
             IslandOpacity = Number(values, nameof(IslandOpacity), defaults.IslandOpacity),
             IslandTextSize = Number(values, nameof(IslandTextSize), defaults.IslandTextSize),
-            IslandPadding = Number(values, nameof(IslandPadding), defaults.IslandPadding),
             IslandBarThickness = Number(values, nameof(IslandBarThickness), defaults.IslandBarThickness),
             IslandBackground = Text(values, nameof(IslandBackground)),
             IslandTextColor = Text(values, nameof(IslandTextColor)),
             BackgroundOpacity = Number(values, nameof(BackgroundOpacity), defaults.BackgroundOpacity),
             TextScale = Number(values, nameof(TextScale), defaults.TextScale),
+            PaddingLeft = Number(values, nameof(PaddingLeft), legacyLeft ?? defaults.PaddingLeft),
+            PaddingRight = Number(values, nameof(PaddingRight), legacyRight ?? defaults.PaddingRight),
             Radius = Number(values, nameof(Radius), defaults.Radius),
             BarSpacing = Number(values, nameof(BarSpacing), defaults.BarSpacing),
             RefreshMinutes = Number(values, nameof(RefreshMinutes), defaults.RefreshMinutes),
@@ -287,13 +305,14 @@ public sealed record AppSettings
         Line(nameof(IslandOpacity), s.IslandOpacity);
         Line(nameof(IslandTextColor), s.IslandTextColor);
         Line(nameof(IslandTextSize), s.IslandTextSize);
-        Line(nameof(IslandPadding), s.IslandPadding);
         Line(nameof(IslandBarThickness), s.IslandBarThickness);
         Line(nameof(Theme), s.Theme);
         Line(nameof(BackgroundOpacity), s.BackgroundOpacity);
         Line(nameof(Outline), s.Outline ? 1 : 0);
         Line(nameof(Radius), s.Radius);
         Line(nameof(TextScale), s.TextScale);
+        Line(nameof(PaddingLeft), s.PaddingLeft);
+        Line(nameof(PaddingRight), s.PaddingRight);
         Line(nameof(BarSpacing), s.BarSpacing);
         Line(nameof(Pools), s.Pools);
         Line(nameof(ShowRemaining), s.ShowRemaining ? 1 : 0);

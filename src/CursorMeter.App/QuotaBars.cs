@@ -345,8 +345,8 @@ internal sealed class QuotaBars : Control
         // A narrow island gives up the long names so the bar keeps some length.
         bool narrow = width < 190;
         double labelWidth = narrow ? 46 : 92;
-        double left = _style.Padding + _shapePadLeft;
-        double right = Math.Max(0, _style.Padding - 2) + _shapePadRight;
+        double left = _style.PaddingLeft + _shapePadLeft;
+        double right = _style.PaddingRight + _shapePadRight;
         var labelText = Text(narrow ? shortLabel : label, textBrush, labelWidth, TextAlignment.Left);
         context.DrawText(labelText, new Point(left, y + ((rowHeight - labelText.Height) / 2)));
 

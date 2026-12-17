@@ -500,14 +500,15 @@ internal sealed class SettingsWindow : Window
                 Group("Texto e barras"),
                 Card("Tamanho do texto", "Apenas na ilha do Windhawk.",
                     Slide(8, 18, Settings.IslandTextSize, "{0} px", value => Change(s => s with { IslandTextSize = value }))),
-                Card("Espaçamento interno", "Entre o bordo da ilha e as barras.",
-                    Slide(0, 24, Settings.IslandPadding, "{0} px", value => Change(s => s with { IslandPadding = value }))),
+                PaddingLeftCard(),
+                PaddingRightCard(),
                 Card("Espessura das barras", "Altura das barras de progresso.",
                     Slide(2, 14, Settings.IslandBarThickness, "{0} px", value => Change(s => s with { IslandBarThickness = value }))),
                 ResetButton("Repor texto e barras", () => Change(s => s with
                 {
                     IslandTextSize = AppSettings.DefaultIslandTextSize,
-                    IslandPadding = AppSettings.DefaultIslandPadding,
+                    PaddingLeft = AppSettings.DefaultPaddingLeft,
+                    PaddingRight = AppSettings.DefaultPaddingRight,
                     IslandBarThickness = AppSettings.DefaultIslandBarThickness,
                 })));
 
@@ -578,8 +579,19 @@ internal sealed class SettingsWindow : Window
                 .. corners,
                 Group("Texto"),
                 Card("Tamanho do texto", "Em relação ao tamanho normal.", scale),
+                PaddingLeftCard(),
+                PaddingRightCard(),
             ]);
     }
+
+    // The inner margins are the same for every island and box, with Start11, Windhawk or the plain taskbar.
+    private Border PaddingLeftCard() => Card("Margem interna esquerda",
+        "Entre o bordo esquerdo da caixa e o texto. Aplica-se a todas as ilhas e barras.",
+        Slide(0, 32, Settings.PaddingLeft, "{0} px", value => Change(s => s with { PaddingLeft = value })));
+
+    private Border PaddingRightCard() => Card("Margem interna direita",
+        "Entre as percentagens e o bordo direito da caixa.",
+        Slide(0, 32, Settings.PaddingRight, "{0} px", value => Change(s => s with { PaddingRight = value })));
 
     /// <summary>Where there are no bars of ours to preview: how the GNOME Shell extension draws them in the taskbar.</summary>
     private Control PanelAppearancePage()

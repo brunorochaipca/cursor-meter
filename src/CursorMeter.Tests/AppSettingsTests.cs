@@ -50,7 +50,8 @@ public sealed class AppSettingsTests
             IslandOpacity = 70,
             IslandTextColor = "#EEEEEE",
             IslandTextSize = 12,
-            IslandPadding = 10,
+            PaddingLeft = 10,
+            PaddingRight = 3,
             IslandBarThickness = 8,
         };
 
@@ -93,7 +94,7 @@ public sealed class AppSettingsTests
     {
         var parsed = AppSettings.Parse(
             "IslandWidth=9999\nIslandHeight=-40\nIslandMarginLeft=-3\nIslandMarginBottom=900\nIslandRadius=-1\nIslandOpacity=300\n"
-            + "IslandTextSize=2\nIslandPadding=99\nIslandBarThickness=0\nIslandBackground=blue");
+            + "IslandTextSize=2\nPaddingLeft=99\nPaddingRight=-4\nIslandBarThickness=0\nIslandBackground=blue");
 
         Assert.Equal(600, parsed.IslandWidth);
         Assert.Equal(-1, parsed.IslandHeight);
@@ -102,10 +103,29 @@ public sealed class AppSettingsTests
         Assert.Equal(-1, parsed.IslandRadius);
         Assert.Equal(100, parsed.IslandOpacity);
         Assert.Equal(8, parsed.IslandTextSize);
-        Assert.Equal(24, parsed.IslandPadding);
+        Assert.Equal(32, parsed.PaddingLeft);
+        Assert.Equal(0, parsed.PaddingRight);
         Assert.Equal(2, parsed.IslandBarThickness);
         Assert.Null(parsed.IslandBackground);
         Assert.Equal(28, AppSettings.Parse("IslandHeight=3").IslandHeight);
+    }
+
+    [Fact]
+    public void The_inner_margins_start_where_the_island_always_had_them()
+    {
+        Assert.Equal((8, 6), (AppSettings.Default.PaddingLeft, AppSettings.Default.PaddingRight));
+        Assert.Equal((8, 6), (AppSettings.Parse("Theme=Dark").PaddingLeft, AppSettings.Parse("Theme=Dark").PaddingRight));
+    }
+
+    [Fact]
+    public void The_old_island_padding_becomes_the_two_inner_margins()
+    {
+        var old = AppSettings.Parse("IslandPadding=10");
+        Assert.Equal((10, 8), (old.PaddingLeft, old.PaddingRight));
+        Assert.Equal((0, 0), (AppSettings.Parse("IslandPadding=0").PaddingLeft, AppSettings.Parse("IslandPadding=1").PaddingRight));
+
+        var both = AppSettings.Parse("IslandPadding=10\nPaddingLeft=4\nPaddingRight=5");
+        Assert.Equal((4, 5), (both.PaddingLeft, both.PaddingRight));
     }
 
     [Fact]
