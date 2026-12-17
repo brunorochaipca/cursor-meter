@@ -520,8 +520,8 @@ internal sealed class SettingsWindow : Window
         });
         radius.IsEnabled = !start11 || Settings.Radius >= 0;
 
-        var scale = Slide(AppSettings.MinTextScale, AppSettings.MaxTextScale, Settings.TextScale, "{0}%",
-            value => Change(s => s with { TextScale = value }));
+        var scale = Slide(MinTextPx, MaxTextPx, TextPx(Settings.TextScale), "{0} px",
+            value => Change(s => s with { TextScale = TextScaleOf(value) }));
         var thickness = Slide(2, 14, Settings.BarThickness, "{0} px", value => Change(s => s with { BarThickness = value }));
 
         var outlineCard = Card("Contorno", "Linha à volta da caixa. A cor escolhe-se em Cores.", outline);
@@ -561,7 +561,7 @@ internal sealed class SettingsWindow : Window
                 Note(note),
                 .. background,
                 Group("Texto e barras"),
-                Card("Tamanho do texto", "Em relação ao tamanho normal.", scale),
+                Card("Tamanho do texto", "Altura do texto, em pixels.", scale),
                 ColorCard("Cor do texto", "Os nomes dos grupos e as percentagens. Repor usa a cor original.",
                     s => s.TextColor, (s, c) => s with { TextColor = c }, Palette.Text),
                 Card("Espessura das barras", "Altura das barras de progresso.", thickness),
@@ -778,14 +778,18 @@ internal sealed class SettingsWindow : Window
     /// </summary>
     private Control FloatingLookGroup()
     {
-        var scale = Slide(AppSettings.MinTextScale, AppSettings.MaxTextScale, Settings.FloatingTextScale, "{0}%",
-            value => Change(s => s with { FloatingTextScale = value }));
+        bool copying = false;
+        var scale = Slide(MinTextPx, MaxTextPx, TextPx(Settings.FloatingTextScale), "{0} px", value =>
+        {
+            if (!copying)
+                Change(s => s with { FloatingTextScale = TextScaleOf(value) });
+        });
         var thickness = Slide(2, 14, Settings.FloatingBarThickness, "{0} px",
             value => Change(s => s with { FloatingBarThickness = value }));
 
         var group = new StackPanel { Spacing = 6, IsVisible = Settings.FloatingCustom };
         group.Children.Add(Group("Texto e barras flutuantes"));
-        group.Children.Add(Card("Tamanho do texto", "Em relação ao tamanho normal, só nas barras flutuantes.", scale));
+        group.Children.Add(Card("Tamanho do texto", "Altura do texto, só nas barras flutuantes.", scale));
         group.Children.Add(Card("Cor do texto", "Repor usa a cor do texto de Aspecto geral.",
             ColorField(s => s.FloatingTextColor, (s, c) => s with { FloatingTextColor = c },
                 () => BarStyle.ColorOf(Settings.TextColor) ?? Palette.Text.Color)));
@@ -803,8 +807,10 @@ internal sealed class SettingsWindow : Window
                     FloatingTextColor = null,
                     FloatingBarThickness = general.BarThickness,
                 });
-                ((Slider)scale.Children[0]).Value = general.TextScale;
+                copying = true;
+                ((Slider)scale.Children[0]).Value = TextPx(general.TextScale);
                 ((Slider)thickness.Children[0]).Value = general.BarThickness;
+                copying = false;
             }
             else
             {
@@ -1005,6 +1011,19 @@ internal sealed class SettingsWindow : Window
         };
         return toggle;
     }
+
+    // O tamanho do texto guarda-se em percentagem (a página do painel Linux usa o mesmo valor), mas mostra-se em pixels.
+    // O tamanho normal (100 %) é 32/3 px e aparece como 11 px.
+    private const int NormalTextPx = 11;
+    private const int MinTextPx = 9;
+    private const int MaxTextPx = 14;
+
+    private static int TextPx(int scale) =>
+        Math.Clamp((int)Math.Round(BarStyle.BaseTextSize * scale / 100d), MinTextPx, MaxTextPx);
+
+    private static int TextScaleOf(int px) => px == NormalTextPx
+        ? 100
+        : Math.Clamp((int)Math.Round(px * 100d / BarStyle.BaseTextSize), AppSettings.MinTextScale, AppSettings.MaxTextScale);
 
     private static StackPanel Slide(int min, int max, int value, string format, Action<int> changed, double width = 200)
     {
