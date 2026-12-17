@@ -12,6 +12,9 @@ internal sealed record IslandLook(Color Fill, Color? Outline, double OutlineWidt
     /// <summary>Pixels of window around the island for the outer half of the outline.</summary>
     public int Margin { get; init; }
 
+    /// <summary>The island of a Windhawk taskbar. Its text, size and padding come from the Taskbar Island settings.</summary>
+    public bool Windhawk { get; init; }
+
     /// <summary>The same look with room for the outline at <paramref name="dpi"/>.</summary>
     public IslandLook At(int dpi)
     {

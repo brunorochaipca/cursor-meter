@@ -43,7 +43,7 @@ internal sealed class WidgetWindow : Window
         Cursor = new Cursor(StandardCursorType.Hand);
         Title = "CursorMeter";
         Content = _bars;
-        _bars.ApplyStyle(BarStyle.From(_settings));
+        ApplyStyle();
         UpdateLook();
         SettingsStore.Changed += OnSettingsChanged;
 
@@ -61,6 +61,17 @@ internal sealed class WidgetWindow : Window
     public event EventHandler? Clicked;
     public event EventHandler? MenuRequested;
     public event EventHandler<PixelPoint>? Dragged;
+
+    /// <summary>Raised when the screen, its zoom or its work area changed, or the computer woke up.</summary>
+    public event EventHandler? EnvironmentChanged;
+
+    private const uint WmDisplayChange = 0x007E;
+    private const uint WmDpiChanged = 0x02E0;
+    private const uint WmSettingChange = 0x001A;
+    private const uint WmPowerBroadcast = 0x0218;
+    private const int SpiSetWorkArea = 0x002F;
+    private const int PbtResumeSuspend = 0x0007;
+    private const int PbtResumeAutomatic = 0x0012;
 
     public IntPtr Handle { get; }
     public bool IsDragging => _dragging;
@@ -115,16 +126,22 @@ internal sealed class WidgetWindow : Window
     public void ShowIsland(IslandLook? island)
     {
         // Also redrawn when only the scale changed, as the bars move to a monitor with another zoom.
+        bool restyle = (_island?.Windhawk == true) != (island?.Windhawk == true);
         _island = island;
+        if (restyle)
+            ApplyStyle();
         UpdateLook();
     }
+
+    /// <summary>The island of a Windhawk taskbar takes its text, padding and bars from the Taskbar Island settings.</summary>
+    private void ApplyStyle() => _bars.ApplyStyle(BarStyle.From(_settings, _island?.Windhawk == true));
 
     private void OnSettingsChanged(object? sender, EventArgs e) => Dispatcher.UIThread.Post(() =>
     {
         if (_closed)
             return;
         _settings = SettingsStore.Current;
-        _bars.ApplyStyle(BarStyle.From(_settings));
+        ApplyStyle();
         UpdateLook();
         UpdateFade();
     });
@@ -246,6 +263,15 @@ internal sealed class WidgetWindow : Window
             // hands WM_CONTEXTMENU to its parent, so on Windows 10 the taskbar opened its menu as well.
             handled = true;
             return IntPtr.Zero;
+        }
+
+        // A new resolution or zoom, a changed work area, the computer waking up: the taskbar is laid out
+        // again soon after, so the bars look again. Only the fact is passed on, never the message itself.
+        if (message is WmDisplayChange or WmDpiChanged
+            || (message == WmSettingChange && wParam == (IntPtr)SpiSetWorkArea)
+            || (message == WmPowerBroadcast && ((int)wParam is PbtResumeAutomatic or PbtResumeSuspend)))
+        {
+            EnvironmentChanged?.Invoke(this, EventArgs.Empty);
         }
 
         if (message != NativeMethods.WmWindowPosChanging || _dragging)

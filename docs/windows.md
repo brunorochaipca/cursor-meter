@@ -62,15 +62,37 @@ Com a opção do Start11 "Only hide when a window is maximized or overlapping th
 
 ## Definições
 
-Botão direito nas barras ou no ícone da área de notificação, **Definições…**. A janela é parecida com a do Start11: secções à esquerda, um cartão por definição e, em cima, uma pré-visualização das barras que acompanha cada alteração. Tudo se aplica logo e fica em `%LOCALAPPDATA%\CursorMeter\settings.txt`.
+Botão direito nas barras ou no ícone da área de notificação, **Definições…**. A janela é parecida com a do Start11: secções à esquerda, um cartão por definição e, em cima, uma pré-visualização das barras que acompanha cada alteração. As secções dependem da barra de tarefas escolhida em **Barra de tarefas**: só aparecem as que lhe servem. Tudo se aplica logo e fica em `%LOCALAPPDATA%\CursorMeter\settings.txt`.
 
-- **Aspeto:** tema (Automático, Escuro, **Transparente** ou Seguir o Start11, que no estilo Arredondado ou Sólido deixa as barras diretamente na barra, sem caixa), opacidade do fundo, contorno, cantos, tamanho do texto, mostrar uma só pool e mostrar o que resta em vez do que usaste.
+- **Barra de tarefas:** escolhe Windows, Start11 ou Windhawk, as barras visíveis e se mostram a quota usada ou a disponível. Com o Start11, indica também se o estilo Ilhas está ativo.
+- **Estilo ilha** (Start11 e Windhawk): recomendado quando há uma ilha compatível e espaço livre na horizontal. A preferência só altera o CursorMeter. Com o Start11 v3, o estilo segue as ilhas do Start11. Com o Windhawk, podes personalizar as medidas e o aspeto.
+- **Indicadores circulares:** na vertical, cada grupo passa automaticamente a um anel com a percentagem ao centro. Podes definir a espessura e o diâmetro máximo.
+- **Aspeto geral:** com o Windhawk, escolhe **Ilha do Windhawk** para ajustar o texto, o espaçamento interno e a espessura das barras, ou **Fora da ilha** para ajustar o tema, a opacidade, o contorno, os cantos e o tamanho do texto nas restantes apresentações.
 - **Cores:** texto, texto secundário, as duas pools, aviso, crítico e contorno. Para o tema transparente, escolhe um texto claro ou escuro conforme a tua barra de tarefas.
 - **Utilização e alertas:** de quanto em quanto tempo lê a quota (1, 3, 5 ou 10 minutos) e a partir de que valor a barra passa a aviso (70% por omissão) e a crítico (90%).
-- **Barras flutuantes:** ligar ou desligar. Com elas ligadas, opacidade em repouso, transição suave (deslizar em vez de saltar quando a barra de tarefas do Windows 11 se auto-oculta) e repor a posição.
+- **Barras flutuantes** (em todos os modos): ligar ou desligar. Com elas ligadas, opacidade em repouso, transição suave (deslizar em vez de saltar quando a barra de tarefas do Windows 11 se auto-oculta) e repor a posição.
 - **Geral:** iniciar com o Windows, esconder as barras em ecrã inteiro (ligado por omissão) e repor todas as definições. Com isto ligado, as barras desaparecem enquanto um jogo, um vídeo ou outra aplicação ocupa o ecrã todo e voltam quando ela sai. A app usa o mesmo estado do Windows que suspende as notificações nessa situação, por isso uma janela só maximizada não conta.
 
-O tema, a opacidade, o contorno e os cantos valem só **fora do modo ilha**: na caixa junto ao relógio, no Windows 10 e quando as barras flutuam. Como ilha da barra de tarefas, as barras seguem sempre as cores do Start11. O tema transparente não foi testado no Windows 10.
+O tema, a opacidade, o contorno e os cantos valem só **fora do modo ilha**: nas barras integradas, nos indicadores circulares e quando as barras flutuam. O tema transparente não foi testado no Windows 10.
+
+## Windhawk: a ilha da esquerda
+
+Se personalizas a barra de tarefas com o [Windhawk](https://windhawk.net), as barras podem ser a ilha da esquerda de uma barra feita de três ilhas: as barras, as aplicações no centro e a área de notificação à direita. É a configuração **Windhawk**.
+
+**Qual barra tens.** Na primeira vez que a app abre, pergunta se usas a barra do Windows, o Start11 ou o Windhawk, e sugere o que encontrou instalado. A resposta fica em `settings.txt` e muda-se em **Definições**, **Barra de tarefas**. Se fechares a pergunta sem responder, volta a aparecer no arranque seguinte. A opção Start11 mantém o comportamento descrito acima.
+
+**O que lê do Windhawk.** Só lê, nunca escreve, as definições dos mods em `HKLM\SOFTWARE\Windhawk\Engine\Mods`:
+
+- do mod **Adaptive Taskbar Island**, `leftReservePx` e `safetyGapPx`. A ilha começa na margem esquerda e nunca passa de `leftReservePx - safetyGapPx` píxeis físicos, por isso nunca se sobrepõe à ilha central, seja qual for a largura que ela tenha. Os valores são os que estão ativos no registo, não os predefinidos do mod;
+- do **Windows 11 Taskbar Styler**, a cor e a opacidade do fundo (`DockBackground`), o raio dos cantos e as folgas de cima e de baixo (`DockTopGap`, `DockBottomGap`). Servem para os valores em **Automático**. Sem o styler, usa `#202020` a 85%, raio 10 e folga 3.
+
+**Sem o Windhawk.** Se o mod Adaptive Taskbar Island não estiver instalado ou estiver desligado, as barras ficam junto à área de notificação, como numa barra de tarefas do Windows. Se o espaço reservado for demasiado estreito para as barras (menos de 96 px), acontece o mesmo.
+
+**Definições da ilha.** Em **Estilo ilha**, podes ajustar a largura, altura, margens esquerda e inferior, raio dos cantos, cor e opacidade do fundo. As medidas usam píxeis independentes do ecrã (DIP). A opção **Automático** segue o Windhawk na altura, margem inferior, raio e opacidade. Para seguir a cor do fundo do Windhawk, usa **Repor** no respetivo campo. Em **Cores**, podes escolher uma cor de texto própria para a ilha ou usar **Repor** para seguir a cor geral. A ilha não se arrasta.
+
+**Quando recalcula a posição.** Por eventos: mudanças da barra de tarefas (tamanho, escala, auto-ocultação), reinício do Explorer (`TaskbarCreated`), mudança de resolução ou de escala, e o computador a acordar. Uma verificação leve a cada 2 segundos fica como último recurso e só mexe nas janelas se o retângulo calculado mudou. Em ecrã inteiro as barras escondem-se, como no resto. As barras só aparecem na barra de tarefas principal, e só numa barra em baixo ou em cima.
+
+**Animação.** Quando a utilização muda, as barras de progresso deslizam até ao novo valor em cerca de meio segundo. A janela não muda de tamanho nem de sítio.
 
 ## Sem o Start11 v3, ou sem ilhas
 

@@ -27,7 +27,8 @@ internal static class SettingsStore
         Changed?.Invoke(null, EventArgs.Empty);
     }
 
-    public static void Reset() => Update(_ => AppSettings.Default);
+    /// <summary>Back to the defaults. Which taskbar the user has is not a preference, so it stays.</summary>
+    public static void Reset() => Update(current => AppSettings.Default with { Taskbar = current.Taskbar });
 
     private static AppSettings Load()
     {

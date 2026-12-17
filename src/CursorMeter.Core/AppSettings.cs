@@ -19,6 +19,19 @@ public enum BarTheme
     Start11,
 }
 
+/// <summary>What draws the taskbar the bars sit in. The user says which, as the app cannot always tell.</summary>
+public enum TaskbarKind
+{
+    /// <summary>The taskbar Windows draws, with no program changing its look.</summary>
+    Windows,
+
+    /// <summary>A taskbar that Start11 reshapes, with islands, rounded or solid.</summary>
+    Start11,
+
+    /// <summary>A taskbar styled by Windhawk mods, with the bars as the island on the left.</summary>
+    Windhawk,
+}
+
 /// <summary>Which pools the bars show.</summary>
 public enum PoolView
 {
@@ -87,6 +100,51 @@ public sealed record AppSettings
     /// <summary>Shows what is left of each pool instead of what was used.</summary>
     public bool ShowRemaining { get; init; }
 
+    /// <summary>What draws the taskbar. <c>null</c> until the user has said, which the first start asks for.</summary>
+    public TaskbarKind? Taskbar { get; init; }
+    public bool UseIsland { get; init; } = true;
+    public int RingThickness { get; init; } = 4;
+    public int RingDiameter { get; init; } = 56;
+
+    // Taskbar Island: the bars as the left island of a Windhawk taskbar. Sizes are in device-independent
+    // pixels and become physical pixels only when the island is placed. -1 follows the Windhawk mods.
+    public const int DefaultIslandWidth = 252;
+    public const int DefaultIslandMarginLeft = 8;
+    public const int DefaultIslandTextSize = 11;
+    public const int DefaultIslandPadding = 8;
+    public const int DefaultIslandBarThickness = 6;
+
+    /// <summary>Width of the island. It shrinks to the room the left reserve of the taskbar leaves.</summary>
+    public int IslandWidth { get; init; } = DefaultIslandWidth;
+
+    /// <summary>Height of the island; -1 fills the taskbar except for the gaps of the taskbar style.</summary>
+    public int IslandHeight { get; init; } = -1;
+
+    /// <summary>Distance from the left edge of the screen.</summary>
+    public int IslandMarginLeft { get; init; } = DefaultIslandMarginLeft;
+
+    /// <summary>Distance from the bottom of the taskbar; -1 follows the gap of the taskbar style.</summary>
+    public int IslandMarginBottom { get; init; } = -1;
+
+    /// <summary>Radius of the corners; -1 follows the taskbar style.</summary>
+    public int IslandRadius { get; init; } = -1;
+
+    /// <summary>Colour of the island, <c>#RRGGBB</c>; <c>null</c> follows the taskbar style.</summary>
+    public string? IslandBackground { get; init; }
+
+    /// <summary>Opacity of the island in percent; -1 follows the taskbar style.</summary>
+    public int IslandOpacity { get; init; } = -1;
+
+    /// <summary>Colour of the text in the island; <c>null</c> is the text colour of the other looks.</summary>
+    public string? IslandTextColor { get; init; }
+
+    public int IslandTextSize { get; init; } = DefaultIslandTextSize;
+
+    /// <summary>Space between the edge of the island and what it holds.</summary>
+    public int IslandPadding { get; init; } = DefaultIslandPadding;
+
+    public int IslandBarThickness { get; init; } = DefaultIslandBarThickness;
+
     public static AppSettings Default { get; } = new();
 
     /// <summary>The same settings with every value brought into its range.</summary>
@@ -95,6 +153,20 @@ public sealed record AppSettings
         int warn = Math.Clamp(WarnAt, 1, 98);
         return this with
         {
+            Taskbar = Taskbar is { } kind && Enum.IsDefined(kind) ? kind : null,
+            RingThickness = Math.Clamp(RingThickness, 2, 6),
+            RingDiameter = Math.Clamp(RingDiameter, 24, 56),
+            IslandWidth = Math.Clamp(IslandWidth, 120, 600),
+            IslandHeight = Auto(IslandHeight, 28, 96),
+            IslandMarginLeft = Math.Clamp(IslandMarginLeft, 0, 64),
+            IslandMarginBottom = Auto(IslandMarginBottom, 0, 32),
+            IslandRadius = Auto(IslandRadius, 0, 32),
+            IslandOpacity = Auto(IslandOpacity, 0, 100),
+            IslandTextSize = Math.Clamp(IslandTextSize, 8, 18),
+            IslandPadding = Math.Clamp(IslandPadding, 0, 24),
+            IslandBarThickness = Math.Clamp(IslandBarThickness, 2, 14),
+            IslandBackground = NormalizeColor(IslandBackground),
+            IslandTextColor = NormalizeColor(IslandTextColor),
             Theme = Enum.IsDefined(Theme) ? Theme : BarTheme.Auto,
             Pools = Enum.IsDefined(Pools) ? Pools : PoolView.Both,
             BackgroundOpacity = Math.Clamp(BackgroundOpacity, 0, 100),
@@ -116,6 +188,9 @@ public sealed record AppSettings
             OutlineColor = NormalizeColor(OutlineColor),
         };
     }
+
+    /// <summary>A value that may be left to the taskbar style (any negative number) or sits in its range.</summary>
+    private static int Auto(int value, int min, int max) => value < 0 ? -1 : Math.Clamp(value, min, max);
 
     /// <summary>The colour as <c>#RRGGBB</c> in capitals, or <c>null</c> when it is not a six-digit hex colour.</summary>
     public static string? NormalizeColor(string? text)
@@ -146,7 +221,25 @@ public sealed record AppSettings
         return new AppSettings
         {
             Theme = Enumeration(values, nameof(Theme), defaults.Theme),
+            UseIsland = Flag(values, nameof(UseIsland), defaults.UseIsland),
+            RingThickness = Number(values, nameof(RingThickness), defaults.RingThickness),
+            RingDiameter = Number(values, nameof(RingDiameter), defaults.RingDiameter),
             Pools = Enumeration(values, nameof(Pools), defaults.Pools),
+            Taskbar = values.TryGetValue(nameof(Taskbar), out var taskbar)
+                && Enum.TryParse<TaskbarKind>(taskbar, ignoreCase: true, out var kind) && Enum.IsDefined(kind)
+                ? kind
+                : null,
+            IslandWidth = Number(values, nameof(IslandWidth), defaults.IslandWidth),
+            IslandHeight = Number(values, nameof(IslandHeight), defaults.IslandHeight),
+            IslandMarginLeft = Number(values, nameof(IslandMarginLeft), defaults.IslandMarginLeft),
+            IslandMarginBottom = Number(values, nameof(IslandMarginBottom), defaults.IslandMarginBottom),
+            IslandRadius = Number(values, nameof(IslandRadius), defaults.IslandRadius),
+            IslandOpacity = Number(values, nameof(IslandOpacity), defaults.IslandOpacity),
+            IslandTextSize = Number(values, nameof(IslandTextSize), defaults.IslandTextSize),
+            IslandPadding = Number(values, nameof(IslandPadding), defaults.IslandPadding),
+            IslandBarThickness = Number(values, nameof(IslandBarThickness), defaults.IslandBarThickness),
+            IslandBackground = Text(values, nameof(IslandBackground)),
+            IslandTextColor = Text(values, nameof(IslandTextColor)),
             BackgroundOpacity = Number(values, nameof(BackgroundOpacity), defaults.BackgroundOpacity),
             TextScale = Number(values, nameof(TextScale), defaults.TextScale),
             Radius = Number(values, nameof(Radius), defaults.Radius),
@@ -181,6 +274,21 @@ public sealed record AppSettings
                 text.Append(key).Append('=').Append(Convert.ToString(value, CultureInfo.InvariantCulture)).Append('\n');
         }
 
+        Line(nameof(Taskbar), s.Taskbar);
+        Line(nameof(UseIsland), s.UseIsland);
+        Line(nameof(RingThickness), s.RingThickness);
+        Line(nameof(RingDiameter), s.RingDiameter);
+        Line(nameof(IslandWidth), s.IslandWidth);
+        Line(nameof(IslandHeight), s.IslandHeight);
+        Line(nameof(IslandMarginLeft), s.IslandMarginLeft);
+        Line(nameof(IslandMarginBottom), s.IslandMarginBottom);
+        Line(nameof(IslandRadius), s.IslandRadius);
+        Line(nameof(IslandBackground), s.IslandBackground);
+        Line(nameof(IslandOpacity), s.IslandOpacity);
+        Line(nameof(IslandTextColor), s.IslandTextColor);
+        Line(nameof(IslandTextSize), s.IslandTextSize);
+        Line(nameof(IslandPadding), s.IslandPadding);
+        Line(nameof(IslandBarThickness), s.IslandBarThickness);
         Line(nameof(Theme), s.Theme);
         Line(nameof(BackgroundOpacity), s.BackgroundOpacity);
         Line(nameof(Outline), s.Outline ? 1 : 0);

@@ -32,6 +32,7 @@ internal sealed class MeterController : IDisposable
     private FlyoutWindow? _flyout;
     private AboutWindow? _about;
     private SettingsWindow? _settings;
+    private TaskbarChoiceWindow? _taskbarChoice;
     private DateTime _flyoutClosedAt;
     private bool _refreshing;
     private bool _disposed;
@@ -77,6 +78,9 @@ internal sealed class MeterController : IDisposable
             _taskbar = new TaskbarHost(menu);
             _taskbar.Clicked += (_, _) => ToggleFlyout();
             _taskbar.Show(_state);
+            // The first start asks which taskbar this is. Until it is answered the bars place themselves as before.
+            if (SettingsStore.Current.Taskbar is null)
+                Dispatcher.UIThread.Post(AskTaskbar);
         }
 
         _usageTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(SettingsStore.Current.RefreshMinutes) };
@@ -98,6 +102,7 @@ internal sealed class MeterController : IDisposable
         _flyout?.Close();
         _about?.Close();
         _settings?.Close();
+        _taskbarChoice?.Close();
         _taskbar?.Dispose();
         _tray?.Dispose();
         _panelFeed?.Dispose();
@@ -210,6 +215,26 @@ internal sealed class MeterController : IDisposable
         var window = new SettingsWindow(hooks);
         window.Closed += (_, _) => _settings = null;
         _settings = window;
+        window.Show();
+        window.Activate();
+    }
+
+    private void AskTaskbar()
+    {
+        if (_disposed || _taskbarChoice is not null || SettingsStore.Current.Taskbar is not null)
+            return;
+
+        var window = new TaskbarChoiceWindow(TaskbarSetup.Suggest());
+        window.Closed += (_, _) =>
+        {
+            _taskbarChoice = null;
+            if (window.Choice is { } kind && !_disposed)
+            {
+                AppLog.Info($"Taskbar chosen: {kind}");
+                SettingsStore.Update(s => s with { Taskbar = kind, UseIsland = window.UseIsland });
+            }
+        };
+        _taskbarChoice = window;
         window.Show();
         window.Activate();
     }
