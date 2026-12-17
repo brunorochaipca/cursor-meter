@@ -548,9 +548,13 @@ internal sealed class SettingsWindow : Window
         else
             corners.Add(Card("Raio dos cantos", "Em pixels, na caixa atrás das barras. Zero são cantos retos.", radius));
 
-        var background = new List<Control> { Group("Fundo e cantos") };
-        if (IslandActive)
-            background.Add(Note("Com o estilo ilha activado, o fundo e os cantos só se aplicam quando a aplicação passa ao modo flutuante."));
+        var background = new List<Control>
+        {
+            Group("Fundo e cantos"),
+            InfoBar("Estilo ilha activo",
+                "O fundo e os cantos só se aplicam quando a aplicação passa ao modo flutuante. Enquanto estão na barra de tarefas, a ilha manda.",
+                () => IslandActive),
+        };
         background.Add(Card("Tema", themeText, theme));
         background.Add(opacityCard);
         background.Add(outlineCard);
@@ -924,6 +928,56 @@ internal sealed class SettingsWindow : Window
             return Note(_advice.Detail);
         return Card(_advice.Recommended ? "Estilo ilha (recomendado)" : "Usar ilha quando disponível",
             _advice.Detail, Toggle(Settings.UseIsland, on => Change(s => s with { UseIsland = on })));
+    }
+
+    /// <summary>
+    /// A highlighted notice, like the InfoBar of WinUI: an accent strip, an icon, a title and a text.
+    /// It is only there while <paramref name="active"/> is true, and follows the settings while the page is open.
+    /// </summary>
+    private Control InfoBar(string title, string text, Func<bool> active)
+    {
+        var accent = Solid("#8CD9D2");
+        var icon = new Border
+        {
+            Width = 20, Height = 20, CornerRadius = new CornerRadius(10),
+            Background = accent, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 1, 12, 0),
+            Child = new TextBlock
+            {
+                Text = "i", FontWeight = FontWeight.Bold, FontSize = 13, Foreground = Solid("#14201F"),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+        var words = new StackPanel { Spacing = 2 };
+        words.Children.Add(new TextBlock { Text = title, Foreground = TitleText, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
+        words.Children.Add(new TextBlock { Text = text, Foreground = TitleText, FontSize = 12, TextWrapping = TextWrapping.Wrap });
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+        Grid.SetColumn(words, 1);
+        row.Children.Add(icon);
+        row.Children.Add(words);
+
+        var bar = new Border
+        {
+            Background = Solid("#268CD9D2"),
+            BorderBrush = accent,
+            BorderThickness = new Thickness(4, 1, 1, 1),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(14, 12, 16, 12),
+            Margin = new Thickness(0, 2, 0, 6),
+            Child = row,
+            IsVisible = active(),
+        };
+        void Refresh(object? sender, EventArgs e) => bar.IsVisible = active();
+        bar.AttachedToVisualTree += (_, _) =>
+        {
+            SettingsStore.Changed += Refresh;
+            Activated += Refresh;
+        };
+        bar.DetachedFromVisualTree += (_, _) =>
+        {
+            SettingsStore.Changed -= Refresh;
+            Activated -= Refresh;
+        };
+        return bar;
     }
 
     private static Control Note(string text) => new TextBlock
