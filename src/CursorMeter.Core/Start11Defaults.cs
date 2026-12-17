@@ -52,18 +52,30 @@ public static class Start11Defaults
 
     public static int GlassStrengthOf(int percent) => Math.Clamp(percent, MinGlassStrength, MaxGlassStrength);
 
-    /// <summary>How far the glass outline of Start11 lightens a chosen colour towards white at the default intensity.</summary>
+    /// <summary>How far the top edge of the glass outline of Start11 lightens a chosen colour towards white at the default intensity.</summary>
     public const double GlassLightening = 0.6;
 
+    /// <summary>How fast the lightening fades from the top of the island to the bottom (exponential).</summary>
+    public const double GlassFadeRate = 3;
+
     /// <summary>
-    /// The colour the glass outline of Start11 actually draws for a chosen outline colour. Measured on the
-    /// island of Start11 3 with the colour schemes (Água, Creme, Flor, Cyber): the line is the chosen colour
-    /// lightened about 60% towards white at the default intensity, which is why it reads as vivid on a dark
-    /// island and pale on a light one. The intensity scales the lightening.
+    /// Lightening of a chosen outline colour at the top edge of the island. Measured on Start11 3 (colour
+    /// schemes at the default intensity: 46% to 70%; a custom colour at 200%: 87%).
     /// </summary>
-    public static (byte R, byte G, byte B) GlassOutline(byte r, byte g, byte b, int strengthPercent)
+    public static double GlassTopLightening(int strengthPercent) =>
+        Math.Min(0.95, GlassLightening * Math.Sqrt(GlassStrengthOf(strengthPercent) / (double)DefaultGlassStrength));
+
+    /// <summary>
+    /// The colour the glass outline of Start11 draws for a chosen outline colour at <paramref name="fromTop"/>
+    /// (0 at the top of the island, 1 at the bottom). It is the chosen colour lightened towards white, a lot
+    /// on the top edge and fading to the pure colour on the bottom edge: on the island of Start11 3 with a
+    /// 3 px outline of (45,191,166) at 200%, the top rows were about (225,250,240) and the bottom ones
+    /// (35,196,162), with (134,216,201), (83,199,183) and (66,194,174) a quarter, half and three quarters of
+    /// the way down the sides.
+    /// </summary>
+    public static (byte R, byte G, byte B) GlassOutline(byte r, byte g, byte b, int strengthPercent, double fromTop)
     {
-        double t = Math.Clamp(GlassLightening * GlassStrengthOf(strengthPercent) / DefaultGlassStrength, 0d, 0.95);
+        double t = GlassTopLightening(strengthPercent) * Math.Exp(-GlassFadeRate * Math.Clamp(fromTop, 0d, 1d));
         static byte Lighten(byte c, double t) => (byte)Math.Round(c + (255 - c) * t);
         return (Lighten(r, t), Lighten(g, t), Lighten(b, t));
     }

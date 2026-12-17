@@ -20,6 +20,9 @@ internal sealed record IslandLook(Color Fill, Color? Outline, double OutlineWidt
     /// <summary>Intensity of the glass glow, in percent.</summary>
     public int GlassStrength { get; init; } = Start11Defaults.DefaultGlassStrength;
 
+    /// <summary>The glass outline is drawn in a chosen colour (of a scheme or of the user), lightened on the top edge.</summary>
+    public bool ChosenGlass { get; init; }
+
     /// <summary>
     /// The outline copied from the other islands when they are not plain rounded rectangles: chamfered, leaf or
     /// ticket shapes and the trapezoid or parallelogram slants. Null for the rounded shape, drawn from <see cref="Radius"/>.
@@ -50,23 +53,17 @@ internal sealed record Start11Style(
         Color? outline = null;
         int strength = GlassStrength ?? Start11Defaults.DefaultGlassStrength;
         bool glass = Glass == true;
+        bool chosenGlass = false;
         if (Start11Defaults.OutlineOn(Border))
         {
             var (r, g, b, a) = Start11Defaults.AutomaticOutline(LightTheme);
             if (Outline is { } chosen)
             {
-                // A colour chosen, by the user or by a colour scheme, is drawn as a thin line all around the
-                // island. With the glass on, Start11 lightens it towards white; without it, it is drawn as it is.
-                if (glass)
-                {
-                    var (lr, lg, lb) = Start11Defaults.GlassOutline(chosen.R, chosen.G, chosen.B, strength);
-                    outline = Color.FromRgb(lr, lg, lb);
-                }
-                else
-                {
-                    outline = chosen;
-                }
-                glass = false;
+                // A colour chosen, by the user or by a colour scheme, is drawn all around the island. With the
+                // glass on, Start11 lightens it towards white on the top edge and fades to the pure colour at
+                // the bottom (BarFrame.ChosenGlassBrush); without it, it is drawn as it is.
+                outline = chosen;
+                chosenGlass = glass;
             }
             else
             {
@@ -81,6 +78,7 @@ internal sealed record Start11Style(
         {
             Glass = glass,
             GlassStrength = strength,
+            ChosenGlass = chosenGlass,
         };
     }
 

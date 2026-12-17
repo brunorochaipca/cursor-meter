@@ -23,7 +23,8 @@ internal sealed record BarFrame(
     bool Glass = false,
     int GlassStrength = Start11Defaults.DefaultGlassStrength,
     bool FromStart11 = false,
-    IslandShape? Shape = null)
+    IslandShape? Shape = null,
+    bool ChosenGlass = false)
 {
     public IBrush FillBrush => new ImmutableSolidColorBrush(Fill);
 
@@ -31,7 +32,29 @@ internal sealed record BarFrame(
     public bool OnLight => Fill.A >= 128 && ((0.2126 * Fill.R) + (0.7152 * Fill.G) + (0.0722 * Fill.B)) / 255 > 0.6;
 
     public IPen? OutlinePen => Outline is not { } color ? null
-        : new Pen(Glass ? GlassBrush(color, GlassStrength) : new ImmutableSolidColorBrush(color), OutlineWidth);
+        : new Pen(!Glass ? new ImmutableSolidColorBrush(color)
+            : ChosenGlass ? ChosenGlassBrush(color, GlassStrength)
+            : GlassBrush(color, GlassStrength), OutlineWidth);
+
+    /// <summary>
+    /// The glass outline in a colour chosen by a scheme or the user: that colour lightened towards white on
+    /// the top edge, fading to the pure colour on the bottom edge, as measured on Start11 3.
+    /// </summary>
+    internal static IBrush ChosenGlassBrush(Color color, int strength)
+    {
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+        };
+        foreach (double offset in new[] { 0, 0.125, 0.25, 0.5, 0.75, 1 })
+        {
+            var (r, g, b) = Start11Defaults.GlassOutline(color.R, color.G, color.B, strength, offset);
+            brush.GradientStops.Add(new GradientStop(Color.FromRgb(r, g, b), offset));
+        }
+
+        return brush;
+    }
 
     /// <summary>
     /// A light edge on the top and left fading into a shadow on the bottom and right, tinted by
@@ -75,7 +98,8 @@ internal sealed record BarFrame(
         {
             return new BarFrame(
                 island.Fill, island.Outline, island.OutlineWidth, island.Radius * pixel, island.Margin * pixel, pixel / 2, true,
-                island.Glass, island.GlassStrength, FromStart11: !island.Windhawk, Shape: island.Shape);
+                island.Glass, island.GlassStrength, FromStart11: !island.Windhawk, Shape: island.Shape,
+                ChosenGlass: island.ChosenGlass);
         }
 
         // Following Start11 means nothing on another taskbar, where the panel does not offer it either.
@@ -120,6 +144,7 @@ internal sealed record BarFrame(
         bool transparent = fill.A < 255 || radius > 0 || margin > 0;
         return new BarFrame(fill, outline, width, radius, margin, inset, transparent, glass, island?.GlassStrength ?? Start11Defaults.DefaultGlassStrength,
             theme == BarTheme.Start11 && island is { Windhawk: false },
-            theme == BarTheme.Start11 && settings.Radius < 0 ? island?.Shape : null);
+            theme == BarTheme.Start11 && settings.Radius < 0 ? island?.Shape : null,
+            theme == BarTheme.Start11 && island is { ChosenGlass: true });
     }
 }

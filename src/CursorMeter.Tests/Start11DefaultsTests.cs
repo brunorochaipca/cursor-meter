@@ -89,15 +89,17 @@ public class Start11DefaultsTests
     }
 
     [Theory]
-    // Measured on Start11 3: Água (0,130,150) is drawn as about (155,207,221), Flor (194,57,112) as (229,183,205).
-    [InlineData(0, 130, 150, 100, 153, 205, 213)]
-    [InlineData(194, 57, 112, 100, 231, 176, 198)]
-    [InlineData(0, 0, 0, 200, 242, 242, 242)]
-    [InlineData(100, 100, 100, 25, 123, 123, 123)]
-    public void The_glass_outline_lightens_the_chosen_colour_towards_white(
-        int r, int g, int b, int percent, int er, int eg, int eb)
+    // Measured on Start11 3: a 3 px outline of (45,191,166) at 200% was about (225,250,240) on the top edge and
+    // (35,196,162) on the bottom one; Água (0,130,150) at 100% was about (155,207,221) on the top edge.
+    [InlineData(45, 191, 166, 200, 0.0, 223, 245, 242)]
+    [InlineData(45, 191, 166, 200, 1.0, 54, 194, 170)]
+    [InlineData(45, 191, 166, 200, 0.5, 85, 203, 183)]
+    [InlineData(0, 130, 150, 100, 0.0, 153, 205, 213)]
+    [InlineData(0, 0, 0, 100, 1.0, 8, 8, 8)]
+    public void The_glass_outline_lightens_the_chosen_colour_most_on_the_top_edge(
+        int r, int g, int b, int percent, double fromTop, int er, int eg, int eb)
     {
-        Assert.Equal(((byte)er, (byte)eg, (byte)eb), Start11Defaults.GlassOutline((byte)r, (byte)g, (byte)b, percent));
+        Assert.Equal(((byte)er, (byte)eg, (byte)eb), Start11Defaults.GlassOutline((byte)r, (byte)g, (byte)b, percent, fromTop));
     }
 
     [Fact]
