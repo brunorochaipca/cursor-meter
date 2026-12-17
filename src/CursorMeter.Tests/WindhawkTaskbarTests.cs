@@ -39,6 +39,8 @@ public sealed class WindhawkTaskbarTests
         var read = WindhawkTaskbar.Read(new Dictionary<string, string>(), null);
 
         Assert.Equal((320, 24), (read.LeftReservePx, read.SafetyGapPx));
+        Assert.True(read.DefaultReserveUsed);
+        Assert.True(read.DefaultGapUsed);
         Assert.Null(read.DockColor);
         Assert.Null(read.DockOpacity);
     }
@@ -50,8 +52,31 @@ public sealed class WindhawkTaskbarTests
 
         Assert.Equal("#303A4B", read.DockColor);
         Assert.Equal(85, read.DockOpacity);
+        Assert.False(read.DefaultReserveUsed);
+        Assert.False(read.DefaultGapUsed);
         Assert.Equal(12, read.DockRadius);
         Assert.Equal((3, 4), (read.DockTopGap, read.DockBottomGap));
+    }
+
+    [Fact]
+    public void A_dock_colour_without_opacity_does_not_claim_the_default_was_read()
+    {
+        var styler = Styler();
+        styler["styleConstants[2]"] = "DockBackground=<SolidColorBrush Color=\"#363636\"/>";
+        var read = WindhawkTaskbar.Read(Island(), styler);
+        Assert.Equal("#363636", read.DockColor);
+        Assert.Null(read.DockOpacity);
+    }
+
+    [Fact]
+    public void A_solid_dock_can_reference_a_separate_opacity_setting()
+    {
+        var styler = Styler();
+        styler["styleConstants[2]"] = "DockBackground=<SolidColorBrush Color=\"#363636\" Opacity=\"$IslandOpacity\"/>";
+        styler["styleConstants[3]"] = "IslandOpacity=0.42";
+        Assert.Equal(42, WindhawkTaskbar.Read(Island(), styler).DockOpacity);
+        styler["styleConstants[3]"] = "IslandOpacity=0";
+        Assert.Equal(0, WindhawkTaskbar.Read(Island(), styler).DockOpacity);
     }
 
     [Fact]
@@ -79,6 +104,11 @@ public sealed class WindhawkTaskbarTests
     [InlineData("<AcrylicBrush TintColor=\"#80FF0000\" TintOpacity=\"0.5\"/>", "#FF0000", 50)]
     [InlineData("<AcrylicBrush TintColor=\"#80FF0000\"/>", "#FF0000", 50)]
     [InlineData("<SolidColorBrush Color=\"#1c1c1c\"/>", "#1C1C1C", null)]
+    [InlineData("<SolidColorBrush Color=\"#363636\" Opacity=\"0.85\"/>", "#363636", 85)]
+    [InlineData("<SolidColorBrush Color=\"#363636\" Opacity=\"0.37\"/>", "#363636", 37)]
+    [InlineData("<SolidColorBrush Opacity=\"$Missing\"/>", null, null)]
+    [InlineData("<SolidColorBrush Opacity=\"2\"/>", null, null)]
+    [InlineData("<AcrylicBrush TintLuminosityOpacity=\"0.3\" TintOpacity=\"0.7\"/>", null, 70)]
     [InlineData("<AcrylicBrush TintOpacity=\"0,6\"/>", null, 60)]
     [InlineData("Transparent", null, null)]
     public void A_brush_gives_its_colour_and_opacity(string xaml, string? color, int? opacity)
@@ -92,6 +122,35 @@ public sealed class WindhawkTaskbarTests
         var slot = WindhawkIsland.Slot(taskbar, BarEdge.Bottom, 320, 24, 252, 44, 8, 3);
 
         Assert.Equal(new PxRect(8, 1033, 260, 1077), slot);
+    }
+
+    [Fact]
+    public void The_width_preview_and_the_actual_slot_share_the_limit_at_125_percent()
+    {
+        var info = WindhawkTaskbar.Read(Island(), null);
+        var limit = WindhawkIsland.WidthLimit(1920, info, 8, 120);
+        Assert.Equal(286, limit.AvailablePx);
+        Assert.Equal(228.8, limit.PreviewWidth(255));
+        Assert.Equal(228.8, limit.PreviewWidth(229));
+        Assert.Equal(200, limit.PreviewWidth(200));
+        Assert.Equal(353, limit.RequiredReserve(255));
+        var slot = WindhawkIsland.Slot(new PxRect(0, 1140, 1920, 1200), BarEdge.Bottom,
+            353, 24, TaskbarLayout.Scale(255, 120), 50, 10, 5);
+        Assert.Equal(319, slot.Width);
+    }
+
+    [Theory]
+    [InlineData(1920, 96, 8, 288)]
+    [InlineData(1920, 144, 16, 272)]
+    [InlineData(250, 120, 8, 240)]
+    public void The_limit_respects_the_taskbar_width_and_scaled_margin(int width, int dpi, int margin, int expected)
+    {
+        var info = WindhawkTaskbar.Read(Island(), null);
+        var limit = WindhawkIsland.WidthLimit(width, info, margin, dpi);
+        Assert.Equal(expected, limit.AvailablePx);
+        var slot = WindhawkIsland.Slot(new PxRect(-width, 0, 0, 60), BarEdge.Top,
+            info.LeftReservePx, info.SafetyGapPx, 600, 40, TaskbarLayout.Scale(margin, dpi), 0);
+        Assert.Equal(expected, slot.Width);
     }
 
     [Fact]

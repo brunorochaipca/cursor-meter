@@ -1296,11 +1296,12 @@ internal sealed class TaskbarEmbedder : IDisposable
         int dpi = TaskbarDpi(taskbar, 1);
         if (kind == TaskbarKind.Windhawk)
         {
-            if (WindhawkTheme.Current() is null)
+            if (WindhawkTheme.Current() is not { } info)
                 return new(false, "Ativa o mod Adaptive Taskbar Island no Windhawk para usar a ilha.");
-            return WindhawkIslandLook(bounds, edge, dpi, out _) is null
-                ? new(false, $"Reserva pelo menos {WindhawkIsland.MinWidthPx} px livres após as margens ou reduz a margem esquerda em Estilo ilha.")
-                : new(true, "O Windhawk reservou espaço para a ilha à esquerda.");
+            var limit = WindhawkIsland.WidthLimit(bounds.Width, info, SettingsStore.Current.IslandMarginLeft, dpi);
+            return limit.AvailablePx < WindhawkIsland.MinWidthPx
+                ? new(false, $"Reserva pelo menos {WindhawkIsland.MinWidthPx} px livres após as margens ou reduz a margem esquerda em Estilo ilha.", WidthLimit: limit)
+                : new(true, "O Windhawk reservou espaço para a ilha à esquerda.", WidthLimit: limit);
         }
         if (FindIsland(taskbar, bounds, edge, dpi, 0, out var noRoom) is not null)
             return new(true, "O CursorMeter pode acompanhar o estilo das ilhas do Start11.");
@@ -1369,10 +1370,11 @@ internal sealed class TaskbarEmbedder : IDisposable
         // The solid and rounded styles of Start11 leave one rectangle or one rounded bar, not islands.
         // Islands merge into one when the apps reach the tray, which only the chosen style tells apart.
         var islands = TaskbarIslands.FromRegion(RegionRects(taskbar));
-        if (!TaskbarIslands.AreIslands(islands, Start11Theme.IslandsStyle()))
+        var style = Start11Theme.Read() ?? Start11Theme.Default;
+        if (!TaskbarIslands.AreIslands(islands, style.Islands == true))
             return null;
 
-        var look = Start11Theme.Look(TaskbarIslands.CornerRadius(islands[0].Corner)).At(dpi);
+        var look = style.Look(TaskbarIslands.CornerRadius(islands[0].Corner)).At(dpi);
         var slot = TaskbarIslands.BarsSlot(
             taskbarPx,
             islands,
