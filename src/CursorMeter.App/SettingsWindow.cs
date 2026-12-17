@@ -526,10 +526,12 @@ internal sealed class SettingsWindow : Window
 
         var outline = Toggle(Settings.Outline, on => Change(s => s with { Outline = on }));
 
-        var radius = Slide(0, 16, Settings.Radius >= 0 ? Settings.Radius : 6, "{0}", value => Change(s => s with { Radius = value }));
+        // Copying the corners of the island only exists with Start11. With another taskbar the box has the
+        // radius of the slider, which starts square.
+        var radius = Slide(0, 16, Settings.Radius >= 0 ? Settings.Radius : start11 ? 6 : 0, "{0}", value => Change(s => s with { Radius = value }));
         var radiusSlider = (Slider)radius.Children[0];
         var automatic = Toggle(Settings.Radius < 0, on => Change(s => s with { Radius = on ? -1 : (int)radiusSlider.Value }));
-        radius.IsEnabled = Settings.Radius >= 0;
+        radius.IsEnabled = !start11 || Settings.Radius >= 0;
         automatic.IsCheckedChanged += (_, _) => radius.IsEnabled = automatic.IsChecked != true;
 
         var scale = Slide(80, 110, Settings.TextScale, "{0}%", value => Change(s => s with { TextScale = value }));
@@ -552,21 +554,31 @@ internal sealed class SettingsWindow : Window
         string themeText = start11
             ? "Automático usa uma caixa escura ou o estilo da ilha ao flutuar. Seguir o Start11 deixa o fundo e o contorno a cargo do Start11."
             : "Automático e Escuro: caixa escura. Transparente: sem fundo, só o texto e as barras.";
-        string cornersText = start11
-            ? "Seguem a ilha do Start11 quando as barras flutuam por falta de espaço. Nos outros casos, são retos."
-            : "Retos. Desligado, o raio escolhe-se abaixo.";
+        var corners = new List<Control>();
+        if (start11)
+        {
+            corners.Add(Card("Copiar cantos da ilha",
+                "Quando as barras não estão na ilha (por exemplo, flutuantes), ficam com os cantos e a forma da ilha do Start11. Desligado, usam o raio abaixo.",
+                automatic));
+            corners.Add(Card("Raio dos cantos", "Em pixels. Só vale com \"Copiar cantos da ilha\" desligado.", radius));
+        }
+        else
+        {
+            corners.Add(Card("Raio dos cantos", "Em pixels, na caixa atrás das barras. Zero são cantos retos.", radius));
+        }
 
         return Page(
-            target,
-            Note(note),
-            Group("Fundo e cantos"),
-            Card("Tema", themeText, theme),
-            opacityCard,
-            outlineCard,
-            Card("Cantos automáticos", cornersText, automatic),
-            Card("Raio dos cantos", "Em pixels. Só vale com os cantos automáticos desligados.", radius),
-            Group("Texto"),
-            Card("Tamanho do texto", "Em relação ao tamanho normal.", scale));
+            [
+                target,
+                Note(note),
+                Group("Fundo e cantos"),
+                Card("Tema", themeText, theme),
+                opacityCard,
+                outlineCard,
+                .. corners,
+                Group("Texto"),
+                Card("Tamanho do texto", "Em relação ao tamanho normal.", scale),
+            ]);
     }
 
     /// <summary>Where there are no bars of ours to preview: how the GNOME Shell extension draws them in the taskbar.</summary>
