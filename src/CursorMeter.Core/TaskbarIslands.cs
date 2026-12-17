@@ -1,8 +1,12 @@
 namespace CursorMeter;
 
+/// <summary>How far one row of an island is cut in from the left and right edge of its bounds.</summary>
+public readonly record struct RowSpan(int Left, int Right);
+
 /// <summary>An island cut out of the taskbar, in the taskbar's own coordinates.</summary>
-/// <param name="Corner">How far the rounded corner cuts into each row, from the top edge down.</param>
-public sealed record TaskbarIsland(PxRect Bounds, IReadOnlyList<int> Corner);
+/// <param name="Corner">How far the top left corner cuts into each row, from the top edge down to where the edge is straight.</param>
+/// <param name="Rows">How far each row is cut in from both edges of <paramref name="Bounds"/>, top to bottom. It tells every shape and slant apart.</param>
+public sealed record TaskbarIsland(PxRect Bounds, IReadOnlyList<int> Corner, IReadOnlyList<RowSpan>? Rows = null);
 
 /// <summary>
 /// Start11's taskbar islands. The taskbar window keeps its full width, but a window region
@@ -17,39 +21,157 @@ public static class TaskbarIslands
         if (rows.Count == 0)
             return [];
 
-        // The tallest band runs through every island at its full width, below the rounded corners.
-        var tallest = rows.MaxBy(rect => rect.Height);
-        var spans = rows
-            .Where(rect => rect.Top == tallest.Top && rect.Bottom == tallest.Bottom)
-            .OrderBy(rect => rect.Left);
-
-        var islands = new List<TaskbarIsland>();
-        foreach (var span in spans)
+        // An island is every rectangle of the region that touches the next one: neighbouring rows that overlap
+        // sideways. This holds for any shape, rounded, chamfered or slanted, where no single band is as wide
+        // as the island.
+        var group = Enumerable.Range(0, rows.Count).ToArray();
+        int Find(int i)
         {
-            var own = rows.Where(rect => rect.Left >= span.Left && rect.Right <= span.Right).ToList();
-            int top = own.Min(rect => rect.Top);
-            int bottom = own.Max(rect => rect.Bottom);
-            var corner = new List<int>();
-            for (int y = top; y < span.Top; y++)
-            {
-                var row = own.FirstOrDefault(rect => rect.Top <= y && y < rect.Bottom);
-                corner.Add(row.IsEmpty ? 0 : row.Left - span.Left);
-            }
-
-            islands.Add(new TaskbarIsland(new PxRect(span.Left, top, span.Right, bottom), corner));
+            while (group[i] != i)
+                i = group[i] = group[group[i]];
+            return i;
         }
 
-        return islands;
+        for (int a = 0; a < rows.Count; a++)
+        {
+            for (int b = a + 1; b < rows.Count; b++)
+            {
+                bool touching = rows[a].Top <= rows[b].Bottom && rows[b].Top <= rows[a].Bottom;
+                bool overlapping = rows[a].Left < rows[b].Right && rows[b].Left < rows[a].Right;
+                if (touching && overlapping)
+                    group[Find(a)] = Find(b);
+            }
+        }
+
+        var islands = new List<TaskbarIsland>();
+        foreach (var own in Enumerable.Range(0, rows.Count).GroupBy(Find).Select(g => g.Select(i => rows[i]).ToList()))
+        {
+            int left = own.Min(rect => rect.Left);
+            int right = own.Max(rect => rect.Right);
+            int top = own.Min(rect => rect.Top);
+            int bottom = own.Max(rect => rect.Bottom);
+            var spans = new RowSpan[bottom - top];
+            Array.Fill(spans, new RowSpan(right - left, right - left));
+            foreach (var rect in own)
+            {
+                for (int y = rect.Top; y < rect.Bottom; y++)
+                {
+                    var now = spans[y - top];
+                    spans[y - top] = new RowSpan(Math.Min(now.Left, rect.Left - left), Math.Min(now.Right, right - rect.Right));
+                }
+            }
+
+            var corner = new List<int>();
+            foreach (var span in spans)
+            {
+                if (span.Left == 0)
+                    break;
+                corner.Add(span.Left);
+            }
+
+            islands.Add(new TaskbarIsland(new PxRect(left, top, right, bottom), corner, spans));
+        }
+
+        return islands.OrderBy(island => island.Bounds.Left).ToList();
+    }
+
+    /// <summary>
+    /// The outline of an island that is not a rectangle with rounded corners, such as the chamfered, leaf or
+    /// ticket shapes and the slanted ones of Start11 3. Null when the island is a plain rounded rectangle,
+    /// which is drawn from its radius.
+    /// </summary>
+    public static IslandShape? ShapeOf(TaskbarIsland island)
+    {
+        if (island.Rows is not { Count: > 0 } rows)
+            return null;
+        if (IsRounded(island.Corner, rows))
+            return null;
+
+        int height = rows.Count;
+        List<ShapePoint> Edge(Func<RowSpan, int> inset)
+        {
+            var points = new List<ShapePoint> { new(inset(rows[0]), 0) };
+            for (int y = 0; y < height; y++)
+                points.Add(new ShapePoint(inset(rows[y]), y + 0.5));
+            points.Add(new ShapePoint(inset(rows[^1]), height));
+            return Simplify(points, ShapeTolerance);
+        }
+
+        return new IslandShape(height, Edge(row => row.Left), Edge(row => row.Right));
+    }
+
+    /// <summary>The edge of a region that differs from a straight line by less than this many pixels is a straight line.</summary>
+    private const double ShapeTolerance = 0.8;
+
+    /// <summary>A mirror image on both axes, with corners that follow a circle: what the rounded shape cuts.</summary>
+    private static bool IsRounded(IReadOnlyList<int> corner, IReadOnlyList<RowSpan> rows)
+    {
+        for (int y = 0; y < rows.Count; y++)
+        {
+            if (rows[y].Left != rows[y].Right || rows[y] != rows[rows.Count - 1 - y])
+                return false;
+        }
+
+        return corner.Count == 0 || CornerFit(corner).Error <= RoundedError;
+    }
+
+    /// <summary>Root mean square distance, in pixels, from the circle that the rounded corner may have.</summary>
+    private const double RoundedError = 0.75;
+
+    /// <summary>Douglas-Peucker: the points that keep the line within <paramref name="tolerance"/> of the original.</summary>
+    private static List<ShapePoint> Simplify(List<ShapePoint> points, double tolerance)
+    {
+        var keep = new bool[points.Count];
+        keep[0] = keep[^1] = true;
+        var pending = new Stack<(int From, int To)>();
+        pending.Push((0, points.Count - 1));
+        while (pending.Count > 0)
+        {
+            var (from, to) = pending.Pop();
+            double far = 0;
+            int at = -1;
+            for (int i = from + 1; i < to; i++)
+            {
+                double distance = Distance(points[i], points[from], points[to]);
+                if (distance > far)
+                {
+                    far = distance;
+                    at = i;
+                }
+            }
+
+            if (at >= 0 && far > tolerance)
+            {
+                keep[at] = true;
+                pending.Push((from, at));
+                pending.Push((at, to));
+            }
+        }
+
+        return points.Where((_, i) => keep[i]).ToList();
+    }
+
+    private static double Distance(ShapePoint p, ShapePoint a, ShapePoint b)
+    {
+        double dx = b.X - a.X;
+        double dy = b.Y - a.Y;
+        double length = Math.Sqrt((dx * dx) + (dy * dy));
+        return length == 0
+            ? Math.Sqrt(((p.X - a.X) * (p.X - a.X)) + ((p.Y - a.Y) * (p.Y - a.Y)))
+            : Math.Abs((dy * (p.X - a.X)) - (dx * (p.Y - a.Y))) / length;
     }
 
     /// <summary>
     /// The radius in pixels of the circle whose aliased corner cuts <paramref name="corner"/> into the rows.
     /// Start11 strokes its antialiased outline on that circle.
     /// </summary>
-    public static double CornerRadius(IReadOnlyList<int> corner)
+    public static double CornerRadius(IReadOnlyList<int> corner) => CornerFit(corner).Radius;
+
+    /// <summary>The circle closest to <paramref name="corner"/>, and the root mean square distance of the corner from it.</summary>
+    private static (double Radius, double Error) CornerFit(IReadOnlyList<int> corner)
     {
         if (corner.Count == 0)
-            return 0;
+            return (0, 0);
 
         double best = corner.Count;
         double bestError = double.MaxValue;
@@ -71,7 +193,7 @@ public static class TaskbarIslands
             }
         }
 
-        return best;
+        return (best, Math.Sqrt(bestError / (corner.Count + 1)));
     }
 
     /// <summary>

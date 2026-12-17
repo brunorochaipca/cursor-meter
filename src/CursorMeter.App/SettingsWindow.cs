@@ -297,7 +297,7 @@ internal sealed class SettingsWindow : Window
         }
 
         preview.Opacity = floating ? settings.FadedOpacity / 100d : 1;
-        preview.ShowFrame(frame.FillBrush, frame.OutlinePen, frame.Radius, frame.Margin, frame.Inset);
+        preview.ShowFrame(frame.FillBrush, frame.OutlinePen, frame.Radius, frame.Margin, frame.Inset, frame.Shape);
         preview.ShowQuotas(new UsageQuotas(42, 78, null));
     }
 

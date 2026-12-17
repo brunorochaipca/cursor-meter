@@ -197,6 +197,117 @@ public sealed class TaskbarIslandsTests
         Assert.Equal(0, TaskbarIslands.Room(Taskbar, []));
     }
 
+    /// <summary>A region the way Windows keeps it: one rectangle for each run of rows with the same edges.</summary>
+    private static List<PxRect> RegionOf(int left, int top, int width, int height, Func<int, (int Left, int Right)> insets)
+    {
+        var rects = new List<PxRect>();
+        for (int y = 0; y < height; y++)
+        {
+            var (l, r) = insets(y);
+            var rect = new PxRect(left + l, top + y, left + width - r, top + y + 1);
+            if (rects.Count > 0 && rects[^1].Left == rect.Left && rects[^1].Right == rect.Right)
+                rects[^1] = rects[^1] with { Bottom = rect.Bottom };
+            else
+                rects.Add(rect);
+        }
+
+        return rects;
+    }
+
+    // Start11 trapezoid: both sides slant in by 10 degrees towards the bottom, so no row is as wide as the island.
+    private static (int, int) Trapezoid(int y) => ((int)Math.Round(y * 0.176), (int)Math.Round(y * 0.176));
+
+    [Fact]
+    public void A_trapezoid_island_is_found_whole_and_not_as_its_widest_band()
+    {
+        var region = RegionOf(500, 0, 900, 56, Trapezoid).Concat(RegionOf(1600, 0, 300, 56, Trapezoid)).ToList();
+
+        var islands = TaskbarIslands.FromRegion(region);
+
+        Assert.Equal(2, islands.Count);
+        Assert.Equal(new PxRect(500, 0, 1400, 56), islands[0].Bounds);
+        Assert.Equal(new PxRect(1600, 0, 1900, 56), islands[1].Bounds);
+        Assert.Equal(56, islands[0].Rows!.Count);
+    }
+
+    [Fact]
+    public void A_trapezoid_has_a_shape_with_four_corners_whatever_the_width()
+    {
+        var island = TaskbarIslands.FromRegion(RegionOf(500, 0, 900, 56, Trapezoid))[0];
+
+        var shape = TaskbarIslands.ShapeOf(island)!;
+        var corners = shape.Polygon(315, 56);
+
+        Assert.Equal(4, corners.Count);
+        Assert.Equal(0, corners[0].X, 0.5);
+        Assert.Equal(0, corners[0].Y, 0.5);
+        Assert.Equal(9.9, corners[1].X, 0.8);
+        Assert.Equal(56, corners[1].Y, 0.5);
+        Assert.Equal(315 - 9.9, corners[2].X, 0.8);
+        Assert.Equal(315, corners[3].X, 0.5);
+    }
+
+    [Fact]
+    public void The_inset_of_a_slanted_edge_grows_down_the_island()
+    {
+        var shape = TaskbarIslands.ShapeOf(TaskbarIslands.FromRegion(RegionOf(500, 0, 900, 56, Trapezoid))[0])!;
+
+        Assert.Equal(0, shape.InsetAt(0, 56).Left, 0.5);
+        Assert.Equal(4.9, shape.InsetAt(28, 56).Left, 0.8);
+        Assert.Equal(9.9, shape.InsetAt(56, 56).Right, 0.8);
+        Assert.Equal(9.9, shape.InsetAt(99, 56).Right, 0.8);
+        // A taller island stretches the shape: the same lean over more height.
+        Assert.Equal(4.9, shape.InsetAt(56, 112).Left, 0.8);
+    }
+
+    [Fact]
+    public void A_parallelogram_leans_one_way()
+    {
+        // Left side in at the top and out at the bottom, the right side moving with it.
+        var island = TaskbarIslands.FromRegion(
+            RegionOf(500, 0, 900, 56, y => ((int)Math.Round(10 - (y * 0.176)), (int)Math.Round(y * 0.176))))[0];
+
+        var corners = TaskbarIslands.ShapeOf(island)!.Polygon(300, 56);
+
+        Assert.Equal(4, corners.Count);
+        Assert.Equal(10, corners[0].X, 0.8);
+        Assert.Equal(0, corners[1].X, 0.8);
+        Assert.Equal(300 - 10, corners[2].X, 0.8);
+        Assert.Equal(300, corners[3].X, 0.8);
+    }
+
+    [Fact]
+    public void A_chamfered_corner_is_a_corner_and_not_a_round_one()
+    {
+        // 45 degree chamfer of 12 pixels on every corner.
+        var island = TaskbarIslands.FromRegion(
+            RegionOf(500, 0, 400, 56, y => (Math.Max(0, Math.Max(12 - y, y - (56 - 1 - 12))), Math.Max(0, Math.Max(12 - y, y - (56 - 1 - 12))))))[0];
+
+        var shape = TaskbarIslands.ShapeOf(island);
+
+        Assert.NotNull(shape);
+        Assert.Equal(8, shape!.Polygon(400, 56).Count);
+    }
+
+    [Fact]
+    public void A_plain_rounded_island_has_no_shape_of_its_own()
+    {
+        var islands = TaskbarIslands.FromRegion(Region);
+
+        Assert.Null(TaskbarIslands.ShapeOf(islands[0]));
+        Assert.Null(TaskbarIslands.ShapeOf(new TaskbarIsland(new PxRect(0, 0, 10, 10), [])));
+    }
+
+    [Fact]
+    public void The_same_shape_is_equal_so_the_bars_are_not_redrawn_for_nothing()
+    {
+        var a = TaskbarIslands.ShapeOf(TaskbarIslands.FromRegion(RegionOf(500, 0, 900, 56, Trapezoid))[0]);
+        var b = TaskbarIslands.ShapeOf(TaskbarIslands.FromRegion(RegionOf(40, 0, 300, 56, Trapezoid))[0]);
+
+        Assert.Equal(a, b);
+        Assert.Equal(a!.GetHashCode(), b!.GetHashCode());
+    }
+
     [Fact]
     public void A_taskbar_without_a_region_has_no_islands()
     {

@@ -20,6 +20,12 @@ internal sealed record IslandLook(Color Fill, Color? Outline, double OutlineWidt
     /// <summary>Intensity of the glass glow, in percent.</summary>
     public int GlassStrength { get; init; } = Start11Defaults.DefaultGlassStrength;
 
+    /// <summary>
+    /// The outline copied from the other islands when they are not plain rounded rectangles: chamfered, leaf or
+    /// ticket shapes and the trapezoid or parallelogram slants. Null for the rounded shape, drawn from <see cref="Radius"/>.
+    /// </summary>
+    public IslandShape? Shape { get; init; }
+
     /// <summary>The same look with room for the outline at <paramref name="dpi"/>.</summary>
     public IslandLook At(int dpi)
     {

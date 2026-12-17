@@ -35,13 +35,40 @@ internal sealed class QuotaBars : Control
     private double _margin;
     private double _inset = 0.5;
     private bool _vertical;
+    private IslandShape? _shape;
+    private double _shapePadLeft;
+    private double _shapePadRight;
+
+    /// <summary>The outline of the box for a shape that is not a rounded rectangle, <paramref name="inset"/> in from its edge.</summary>
+    private StreamGeometry ShapeGeometry(IslandShape shape, Rect box, double inset)
+    {
+        var corners = shape.Polygon(box.Width, box.Height);
+        double sx = box.Width > 2 * inset ? (box.Width - (2 * inset)) / box.Width : 1;
+        double sy = box.Height > 2 * inset ? (box.Height - (2 * inset)) / box.Height : 1;
+        var centre = box.Center;
+        Point At(ShapePoint p)
+        {
+            double x = box.X + p.X;
+            double y = box.Y + p.Y;
+            return new Point(centre.X + ((x - centre.X) * sx), centre.Y + ((y - centre.Y) * sy));
+        }
+
+        var geometry = new StreamGeometry();
+        using var context = geometry.Open();
+        context.BeginFigure(At(corners[0]), true);
+        for (int i = 1; i < corners.Count; i++)
+            context.LineTo(At(corners[i]));
+        context.EndFigure(true);
+        return geometry;
+    }
 
     /// <summary>
     /// Sets the box behind the bars: <paramref name="margin"/> in from the control's edge, with
     /// the outline centred a further <paramref name="inset"/> inside the box.
     /// </summary>
-    public void ShowFrame(IBrush fill, IPen? outline, double radius, double margin, double inset)
+    public void ShowFrame(IBrush fill, IPen? outline, double radius, double margin, double inset, IslandShape? shape = null)
     {
+        _shape = shape;
         _fill = fill;
         _outline = outline;
         _radius = radius;
@@ -92,11 +119,20 @@ internal sealed class QuotaBars : Control
     {
         var size = Bounds.Size;
         var box = new Rect(size).Deflate(_margin);
-        context.DrawRectangle(_fill, null, box, _radius, _radius);
-        if (_outline is not null)
+        if (_shape is { } shape)
         {
-            double radius = Math.Max(0, _radius - _inset);
-            context.DrawRectangle(null, _outline, box.Deflate(_inset), radius, radius);
+            context.DrawGeometry(_fill, null, ShapeGeometry(shape, box, 0));
+            if (_outline is not null)
+                context.DrawGeometry(null, _outline, ShapeGeometry(shape, box, _inset));
+        }
+        else
+        {
+            context.DrawRectangle(_fill, null, box, _radius, _radius);
+            if (_outline is not null)
+            {
+                double radius = Math.Max(0, _radius - _inset);
+                context.DrawRectangle(null, _outline, box.Deflate(_inset), radius, radius);
+            }
         }
 
         if (_quotas is null)
@@ -111,6 +147,19 @@ internal sealed class QuotaBars : Control
             rows.Add(("Cursor Models", "Cursor", _quotas.CursorModelsPercent, _style.CursorPool, 0));
         if (_style.Pools != PoolView.CursorOnly)
             rows.Add(("Other Models", "Other", _quotas.OtherModelsPercent, _style.OtherPool, 1));
+        // A slanted or chamfered island is narrower at some rows. Both rows keep the same margins, from the narrowest.
+        _shapePadLeft = _shapePadRight = 0;
+        if (_shape is { } edge && !_vertical && rows.Count > 0)
+        {
+            double band = Math.Max(12, (size.Height - 6) / rows.Count);
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var inset = edge.InsetAt(3 + (i * band) + (band / 2) - box.Y, box.Height);
+                _shapePadLeft = Math.Max(_shapePadLeft, inset.Left);
+                _shapePadRight = Math.Max(_shapePadRight, inset.Right);
+            }
+        }
+
         for (int i = 0; i < rows.Count; i++)
         {
             double shown = _shown[rows[i].Index];
@@ -296,8 +345,8 @@ internal sealed class QuotaBars : Control
         // A narrow island gives up the long names so the bar keeps some length.
         bool narrow = width < 190;
         double labelWidth = narrow ? 46 : 92;
-        double left = _style.Padding;
-        double right = Math.Max(0, _style.Padding - 2);
+        double left = _style.Padding + _shapePadLeft;
+        double right = Math.Max(0, _style.Padding - 2) + _shapePadRight;
         var labelText = Text(narrow ? shortLabel : label, textBrush, labelWidth, TextAlignment.Left);
         context.DrawText(labelText, new Point(left, y + ((rowHeight - labelText.Height) / 2)));
 

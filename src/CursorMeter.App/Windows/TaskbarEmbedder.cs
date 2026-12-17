@@ -1374,7 +1374,7 @@ internal sealed class TaskbarEmbedder : IDisposable
         if (!TaskbarIslands.AreIslands(islands, style.Islands == true))
             return null;
 
-        var look = style.Look(TaskbarIslands.CornerRadius(islands[0].Corner)).At(dpi);
+        var look = style.Look(TaskbarIslands.CornerRadius(islands[0].Corner)).At(dpi) with { Shape = TaskbarIslands.ShapeOf(islands[0]) };
         var slot = TaskbarIslands.BarsSlot(
             taskbarPx,
             islands,

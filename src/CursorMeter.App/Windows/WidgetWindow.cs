@@ -167,7 +167,7 @@ internal sealed class WidgetWindow : Window
 
         TransparencyLevelHint = frame.Transparent ? [WindowTransparencyLevel.Transparent] : [];
         Background = frame.Transparent ? Brushes.Transparent : Palette.Background;
-        _bars.ShowFrame(frame.FillBrush, frame.OutlinePen, frame.Radius, frame.Margin, frame.Inset);
+        _bars.ShowFrame(frame.FillBrush, frame.OutlinePen, frame.Radius, frame.Margin, frame.Inset, frame.Shape);
     }
     public void ShowState(MeterState state)
     {
