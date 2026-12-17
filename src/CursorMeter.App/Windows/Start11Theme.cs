@@ -83,6 +83,19 @@ internal sealed record Start11Style(
         };
     }
 
+    /// <summary>
+    /// The taskbar is light, chosen colour or the one of the Windows theme, so the text on it must be dark.
+    /// Start11 does the same for the text of its islands.
+    /// </summary>
+    public bool TaskbarOnLight
+    {
+        get
+        {
+            var color = Background ?? AutomaticBackground;
+            return ((0.2126 * color.R) + (0.7152 * color.G) + (0.0722 * color.B)) / 255 > 0.6;
+        }
+    }
+
     /// <summary>The colour Start11 gives the island when none is chosen: the one of the Windows theme.</summary>
     public Color AutomaticBackground
     {

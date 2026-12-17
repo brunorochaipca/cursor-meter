@@ -142,11 +142,27 @@ internal sealed class TaskbarEmbedder : IDisposable
         // The taskbar can hide or show without any window event, so it is read on this timer too.
         bool now = FullscreenAppActive();
         bool hiddenNow = !now && TaskbarAutoHiddenNow();
-        if (now == _fullscreen && hiddenNow == _autoHidden)
+        // Start11 changes colour or style with no window event either; the bars copy them.
+        bool start11Changed = Start11Changed() && !_widget.IsDragging;
+        if (now == _fullscreen && hiddenNow == _autoHidden && !start11Changed)
             return;
 
         _fullscreen = now;
         Place();
+    }
+
+    private Start11Style? _start11Seen;
+
+    /// <summary>Whether the settings of Start11 changed since the last time they were read here.</summary>
+    private bool Start11Changed()
+    {
+        if (SettingsStore.Current.Taskbar is not (null or TaskbarKind.Start11))
+            return false;
+        var now = Start11Theme.Read();
+        if (Equals(now, _start11Seen))
+            return false;
+        _start11Seen = now;
+        return true;
     }
 
     public bool Embedded { get; private set; }
@@ -258,7 +274,11 @@ internal sealed class TaskbarEmbedder : IDisposable
 
         _floating = false;
         _widget.Floating = false;
-        _widget.ShowIsland(island?.Look ?? windhawkLook);
+        // Following Start11 without an island, the bars sit on its plain bar and take the text colour from it.
+        bool plainOnLight = island is null && windhawkLook is null
+            && SettingsStore.Current.Theme == BarTheme.Start11 && kind is null or TaskbarKind.Start11
+            && (Start11Theme.Read() ?? Start11Theme.Default).TaskbarOnLight;
+        _widget.ShowIsland(island?.Look ?? windhawkLook, plainOnLight);
         if (island is { } onIsland)
         {
             ReleaseHole(taskbar);

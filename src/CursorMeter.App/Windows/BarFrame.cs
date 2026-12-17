@@ -25,12 +25,13 @@ internal sealed record BarFrame(
     bool FromStart11 = false,
     IslandShape? Shape = null,
     bool ChosenGlass = false,
-    IBrush? OutlineBrush = null)
+    IBrush? OutlineBrush = null,
+    bool PlainOnLight = false)
 {
     public IBrush FillBrush => new ImmutableSolidColorBrush(Fill);
 
     /// <summary>The box is light and mostly opaque, so the bars need dark text and colours to stay readable.</summary>
-    public bool OnLight => Fill.A >= 128 && ((0.2126 * Fill.R) + (0.7152 * Fill.G) + (0.0722 * Fill.B)) / 255 > 0.6;
+    public bool OnLight => PlainOnLight || (Fill.A >= 128 && ((0.2126 * Fill.R) + (0.7152 * Fill.G) + (0.0722 * Fill.B)) / 255 > 0.6);
 
     public IPen? OutlinePen => OutlineBrush is not null ? new Pen(OutlineBrush, OutlineWidth)
         : Outline is not { } color ? null
@@ -93,7 +94,8 @@ internal sealed record BarFrame(
     /// <param name="island">The island look found on the taskbar, or null when there is no island to copy.</param>
     /// <param name="floating">The bars float above the taskbar because the island has no room.</param>
     /// <param name="scaling">Window pixels per device-independent pixel.</param>
-    public static BarFrame Resolve(AppSettings settings, IslandLook? island, bool floating, double scaling)
+    /// <param name="plainOnLight">The plain bar of Start11 is light, so the bars it carries need dark text. Only read when following Start11 without an island.</param>
+    public static BarFrame Resolve(AppSettings settings, IslandLook? island, bool floating, double scaling, bool plainOnLight = false)
     {
         double pixel = 1 / scaling;
         if (island is not null && !floating)
@@ -148,6 +150,7 @@ internal sealed record BarFrame(
         return new BarFrame(fill, outline, width, radius, margin, inset, transparent, glass, island?.GlassStrength ?? Start11Defaults.DefaultGlassStrength,
             theme == BarTheme.Start11 && island is { Windhawk: false },
             theme == BarTheme.Start11 && settings.Radius < 0 ? island?.Shape : null,
-            theme == BarTheme.Start11 && island is { ChosenGlass: true });
+            theme == BarTheme.Start11 && island is { ChosenGlass: true },
+            PlainOnLight: theme == BarTheme.Start11 && island is null && !floating && plainOnLight);
     }
 }

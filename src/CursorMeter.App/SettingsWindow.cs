@@ -499,7 +499,22 @@ internal sealed class SettingsWindow : Window
         var theme = Combo(
             start11 ? ["Automático", "Escuro", "Transparente", "Seguir o Start11"] : ["Automático", "Escuro", "Transparente"],
             start11 || Settings.Theme != BarTheme.Start11 ? (int)Settings.Theme : (int)BarTheme.Auto,
-            index => Change(s => s with { Theme = (BarTheme)index }));
+            index =>
+            {
+                var picked = (BarTheme)index;
+                if (Settings.Theme == picked)
+                    return;
+                if (picked != BarTheme.Dark)
+                {
+                    Change(s => s with { Theme = picked });
+                    return;
+                }
+
+                // The dark box is solid with the text of the original colours: the opacity and the text colours
+                // left over from another theme would make it translucent or hard to read.
+                Change(s => s with { Theme = picked, BackgroundOpacity = 100, TextColor = null, MutedColor = null });
+                Dispatcher.UIThread.Post(ShowPage);
+            });
 
         var opacity = Slide(0, 100, Settings.BackgroundOpacity, "{0}%", value => Change(s => s with { BackgroundOpacity = value }));
         var opacityCard = Card(

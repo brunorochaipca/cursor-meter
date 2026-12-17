@@ -21,6 +21,7 @@ internal sealed class WidgetWindow : Window
     private NativeMethods.Point _dragCursor;
     private NativeMethods.Rect _dragWindow;
     private IslandLook? _island;
+    private bool _plainOnLight;
     private bool _onLight;
     private bool _start11;
     private bool _floating;
@@ -126,10 +127,12 @@ internal sealed class WidgetWindow : Window
     /// Draws the bars as a rounded island, or as the plain box with <c>null</c>. While the bars
     /// float, the theme of the settings decides what the box looks like.
     /// </summary>
-    public void ShowIsland(IslandLook? island)
+    /// <param name="plainOnLight">Without an island, the bar of Start11 under the bars is light.</param>
+    public void ShowIsland(IslandLook? island, bool plainOnLight = false)
     {
         // Also redrawn when only the scale changed, as the bars move to a monitor with another zoom.
         _island = island;
+        _plainOnLight = plainOnLight;
         UpdateLook();
     }
 
@@ -148,7 +151,7 @@ internal sealed class WidgetWindow : Window
 
     private void UpdateLook()
     {
-        var frame = BarFrame.Resolve(_settings, _island, _floating, RenderScaling);
+        var frame = BarFrame.Resolve(_settings, _island, _floating, RenderScaling, _plainOnLight);
         if (frame == _frame)
             return;
 
