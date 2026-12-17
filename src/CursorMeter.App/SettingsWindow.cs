@@ -312,28 +312,32 @@ internal sealed class SettingsWindow : Window
     private Control Start11Readings()
     {
         if (_startStyle is not { } style)
-            return Reading("não foi possível ler o Start11. O CursorMeter usa o fundo predefinido, opaco e sem contorno.", true);
+            return Reading("não foi possível ler o Start11. O CursorMeter usa os valores predefinidos do Start11 3: cor do tema do Windows, opacidade de 80% e contorno de 1,25 px.", true);
 
         var lines = new StackPanel { Spacing = 4 };
         lines.Children.Add(style.Islands is { } enabled
             ? Reading(enabled ? "Start11: estilo Ilhas ligado." : "Start11: estilo Ilhas desligado.")
             : Reading("não foi possível ler o estado do estilo Ilhas.", true));
+        // A pristine Start11 3 writes none of these values: the missing ones are its defaults, not a failure.
         lines.Children.Add(style.Background is { } background
             ? Reading($"Cor lida do Start11: {Hex(background)}.")
-            : Reading($"sem cor personalizada disponível. Fundo predefinido: {Hex(Palette.Background.Color)}.", true));
+            : Reading($"Start11: cor automática, do tema do Windows ({(style.LightTheme ? "claro" : "escuro")}): {Hex(style.AutomaticBackground)}."));
         lines.Children.Add(style.Alpha is { } alpha
             ? Reading($"Opacidade lida do Start11: {Math.Round(alpha * 100d / 255)}% (alfa {alpha}/255).")
-            : Reading("opacidade do Start11 indisponível. Opacidade predefinida: 100%.", true));
+            : Reading($"Start11: opacidade predefinida, {Math.Round(Start11Defaults.Alpha * 100d / 255)}%."));
         if (style.Border == false)
             lines.Children.Add(Reading("Start11: contorno desligado."));
-        else if (style.Border != true || style.Outline is null)
-            lines.Children.Add(Reading("não foi possível ler o contorno do Start11. A ilha fica sem contorno.", true));
         else
         {
-            lines.Children.Add(Reading($"Contorno lido do Start11: {Hex(style.Outline.Value)}."));
+            lines.Children.Add(style.Outline is { } outline
+                ? Reading($"Contorno lido do Start11: {Hex(outline)}.")
+                : Reading("Start11: cor do contorno predefinida."));
             lines.Children.Add(style.Width is { } width
                 ? Reading($"Espessura lida do Start11: {width:0.##} px.")
-                : Reading("espessura indisponível. Espessura predefinida: 1 px.", true));
+                : Reading($"Start11: espessura predefinida, {Start11Defaults.Width:0.##} px."));
+            lines.Children.Add(style.Glass == true
+                ? Reading($"Start11: contorno com brilho (efeito vítreo), intensidade {style.GlassStrength ?? Start11Defaults.DefaultGlassStrength}%.")
+                : Reading("Start11: contorno de cor sólida."));
         }
         return lines;
     }

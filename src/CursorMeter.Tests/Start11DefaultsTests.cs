@@ -1,0 +1,75 @@
+using Xunit;
+
+namespace CursorMeter.Tests;
+
+public class Start11DefaultsTests
+{
+    [Fact]
+    public void A_missing_outline_switch_means_the_outline_is_on()
+    {
+        // A pristine Start11 3 writes no TaskbarBorder, and draws the outline.
+        Assert.True(Start11Defaults.OutlineOn(null));
+        Assert.True(Start11Defaults.OutlineOn(true));
+    }
+
+    [Fact]
+    public void Only_an_explicit_zero_turns_the_outline_off()
+    {
+        Assert.False(Start11Defaults.OutlineOn(false));
+    }
+
+    [Theory]
+    [InlineData(100, 1d)]
+    [InlineData(125, 1.25d)]
+    [InlineData(250, 2.5d)]
+    [InlineData(400, 4d)]
+    [InlineData(500, 5d)]
+    public void Every_thickness_Start11_offers_is_kept(int hundredths, double expected)
+    {
+        Assert.Equal(expected, Start11Defaults.WidthOf(hundredths));
+    }
+
+    [Theory]
+    [InlineData(0, 0.5d)]
+    [InlineData(9999, 5d)]
+    public void A_thickness_outside_what_Start11_offers_is_clamped(int hundredths, double expected)
+    {
+        Assert.Equal(expected, Start11Defaults.WidthOf(hundredths));
+    }
+
+    [Theory]
+    [InlineData(25, 25)]
+    [InlineData(100, 100)]
+    [InlineData(200, 200)]
+    [InlineData(5, 25)]
+    [InlineData(500, 200)]
+    public void The_glass_glow_stays_between_25_and_200_percent(int percent, int expected)
+    {
+        Assert.Equal(expected, Start11Defaults.GlassStrengthOf(percent));
+    }
+
+    [Fact]
+    public void The_automatic_colour_follows_the_windows_theme()
+    {
+        Assert.Equal(((byte)0xF3, (byte)0xF3, (byte)0xF3), Start11Defaults.AutomaticBackground(lightTheme: true));
+        Assert.Equal(((byte)0x1C, (byte)0x1C, (byte)0x1C), Start11Defaults.AutomaticBackground(lightTheme: false));
+    }
+
+    [Fact]
+    public void The_default_transparency_is_80_percent()
+    {
+        Assert.Equal(204, Start11Defaults.Alpha);
+        Assert.Equal(1.25d, Start11Defaults.Width);
+    }
+
+    [Fact]
+    public void The_default_outline_is_darker_than_a_light_island_and_lighter_than_a_dark_one()
+    {
+        var (lr, _, _, la) = Start11Defaults.AutomaticOutline(lightTheme: true);
+        var (dr, _, _, da) = Start11Defaults.AutomaticOutline(lightTheme: false);
+        Assert.Equal(0, lr);
+        Assert.Equal(255, dr);
+        Assert.InRange(la, 1, 254);
+        Assert.InRange(da, 1, 254);
+    }
+}

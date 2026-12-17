@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 
@@ -9,6 +10,8 @@ namespace CursorMeter.App.Windows;
 /// settings, the island look and whether the bars float.
 /// </summary>
 /// <param name="Transparent">The window itself must be transparent, because the box does not cover it or is not opaque.</param>
+/// <param name="Glass">The outline is the glass one of Start11 3, light on the top and left and shadowed on the bottom and right.</param>
+/// <param name="GlassStrength">Intensity of the glass glow, in percent.</param>
 internal sealed record BarFrame(
     Color Fill,
     Color? Outline,
@@ -16,11 +19,40 @@ internal sealed record BarFrame(
     double Radius,
     double Margin,
     double Inset,
-    bool Transparent)
+    bool Transparent,
+    bool Glass = false,
+    int GlassStrength = Start11Defaults.DefaultGlassStrength)
 {
     public IBrush FillBrush => new ImmutableSolidColorBrush(Fill);
 
-    public IPen? OutlinePen => Outline is { } color ? new Pen(new ImmutableSolidColorBrush(color), OutlineWidth) : null;
+    public IPen? OutlinePen => Outline is not { } color ? null
+        : new Pen(Glass ? GlassBrush(color, GlassStrength) : new ImmutableSolidColorBrush(color), OutlineWidth);
+
+    /// <summary>
+    /// A light edge on the top and left fading into a shadow on the bottom and right, tinted by
+    /// <paramref name="color"/>. The strength scales how strong both ends are.
+    /// </summary>
+    internal static IBrush GlassBrush(Color color, int strength)
+    {
+        double gain = Math.Clamp(strength, Start11Defaults.MinGlassStrength, Start11Defaults.MaxGlassStrength) / 100d;
+        Color Tint(Color toward, double amount, double alpha) => Color.FromArgb(
+            (byte)Math.Clamp(Math.Round(alpha * gain * 255), 0, 255),
+            Mix(color.R, toward.R, amount), Mix(color.G, toward.G, amount), Mix(color.B, toward.B, amount));
+
+        return new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+            GradientStops =
+            {
+                new GradientStop(Tint(Colors.White, 0.55, 0.85), 0),
+                new GradientStop(Tint(Colors.Gray, 0, 0.25), 0.5),
+                new GradientStop(Tint(Colors.Black, 0.55, 0.6), 1),
+            },
+        };
+    }
+
+    private static byte Mix(byte from, byte to, double amount) => (byte)Math.Round(from + ((to - from) * amount));
 
     /// <summary>
     /// An island of the Start11 taskbar always keeps the colours Start11 gives its islands. Anywhere
@@ -35,7 +67,8 @@ internal sealed record BarFrame(
         if (island is not null && !floating)
         {
             return new BarFrame(
-                island.Fill, island.Outline, island.OutlineWidth, island.Radius * pixel, island.Margin * pixel, pixel / 2, true);
+                island.Fill, island.Outline, island.OutlineWidth, island.Radius * pixel, island.Margin * pixel, pixel / 2, true,
+                island.Glass, island.GlassStrength);
         }
 
         // Following Start11 means nothing on another taskbar, where the panel does not offer it either.
@@ -52,6 +85,7 @@ internal sealed record BarFrame(
         Color fill;
         Color? outline;
         double width = 1;
+        bool glass = false;
         if (theme == BarTheme.Start11 && island is null)
         {
             // In the plain box the bars sit on the one bar Start11 draws (solid or rounded), which already
@@ -65,6 +99,7 @@ internal sealed record BarFrame(
             fill = island!.Fill;
             outline = island.Outline;
             width = island.OutlineWidth;
+            glass = island.Glass;
         }
         else
         {
@@ -76,6 +111,6 @@ internal sealed record BarFrame(
 
         double radius = settings.Radius >= 0 ? settings.Radius : (island?.Radius ?? 0) * pixel;
         bool transparent = fill.A < 255 || radius > 0 || margin > 0;
-        return new BarFrame(fill, outline, width, radius, margin, inset, transparent);
+        return new BarFrame(fill, outline, width, radius, margin, inset, transparent, glass, island?.GlassStrength ?? Start11Defaults.DefaultGlassStrength);
     }
 }

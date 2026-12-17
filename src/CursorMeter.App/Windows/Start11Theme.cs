@@ -14,6 +14,12 @@ internal sealed record IslandLook(Color Fill, Color? Outline, double OutlineWidt
     /// <summary>The island of a Windhawk taskbar. Its text, size and padding come from the Taskbar Island settings.</summary>
     public bool Windhawk { get; init; }
 
+    /// <summary>The outline is the glass one of Start11 3: light on the top and left, shadow on the bottom and right.</summary>
+    public bool Glass { get; init; }
+
+    /// <summary>Intensity of the glass glow, in percent.</summary>
+    public int GlassStrength { get; init; } = Start11Defaults.DefaultGlassStrength;
+
     /// <summary>The same look with room for the outline at <paramref name="dpi"/>.</summary>
     public IslandLook At(int dpi)
     {
@@ -24,13 +30,41 @@ internal sealed record IslandLook(Color Fill, Color? Outline, double OutlineWidt
     }
 }
 
-internal sealed record Start11Style(bool? Islands, Color? Background, byte? Alpha, bool? Border, Color? Outline, double? Width)
+/// <param name="Glass">The outline is the glass one, <c>RimLight</c> in the registry.</param>
+/// <param name="GlassStrength"><c>RimLightStrength</c>, the intensity of the glass glow in percent.</param>
+/// <param name="LightTheme">The Windows taskbar theme is light, which the automatic colours of Start11 follow.</param>
+internal sealed record Start11Style(
+    bool? Islands, Color? Background, byte? Alpha, bool? Border, Color? Outline, double? Width,
+    bool? Glass = null, int? GlassStrength = null, bool LightTheme = false)
 {
     public IslandLook Look(double radius)
     {
-        var rgb = Background ?? Palette.Background.Color;
-        return new IslandLook(Color.FromArgb(Alpha ?? 255, rgb.R, rgb.G, rgb.B),
-            Border == true ? Outline : null, Width ?? 1, radius);
+        var rgb = Background ?? AutomaticBackground;
+        Color? outline = null;
+        if (Start11Defaults.OutlineOn(Border))
+        {
+            // The glass outline is drawn from a light and a dark tint of its colour, so without a chosen
+            // colour it starts from a neutral grey.
+            var (r, g, b, a) = Start11Defaults.AutomaticOutline(LightTheme);
+            outline = Outline ?? (Glass == true ? Color.FromRgb(0x80, 0x80, 0x80) : Color.FromArgb(a, r, g, b));
+        }
+
+        return new IslandLook(Color.FromArgb(Alpha ?? Start11Defaults.Alpha, rgb.R, rgb.G, rgb.B),
+            outline, Width ?? Start11Defaults.Width, radius)
+        {
+            Glass = Glass == true,
+            GlassStrength = GlassStrength ?? Start11Defaults.DefaultGlassStrength,
+        };
+    }
+
+    /// <summary>The colour Start11 gives the island when none is chosen: the one of the Windows theme.</summary>
+    public Color AutomaticBackground
+    {
+        get
+        {
+            var (r, g, b) = Start11Defaults.AutomaticBackground(LightTheme);
+            return Color.FromRgb(r, g, b);
+        }
     }
 }
 
@@ -39,7 +73,26 @@ internal static class Start11Theme
 {
     private const string SettingsKey = @"Software\Stardock\Start8\Start8.ini\Start8";
 
-    public static readonly Start11Style Default = new(null, null, null, null, null, null);
+    private const string PersonalizeKey = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+
+    /// <summary>Nothing read from Start11. The Windows theme is read each time, because the user can change it.</summary>
+    public static Start11Style Default => new(null, null, null, null, null, null, LightTheme: SystemUsesLightTheme());
+
+    /// <summary>Whether the taskbar of Windows is light. A dark taskbar is assumed when the setting cannot be read.</summary>
+    private static bool SystemUsesLightTheme()
+    {
+        if (!OperatingSystem.IsWindows())
+            return false;
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(PersonalizeKey);
+            return key?.GetValue("SystemUsesLightTheme") is int value && value != 0;
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return false;
+        }
+    }
 
     public static Start11Style? Read()
     {
@@ -61,7 +114,10 @@ internal static class Start11Theme
                 Flag("CustomColourTaskbar") == true ? ColorOf("CustomColourTaskbarV") : null,
                 byte.TryParse(key.GetValue("TaskbarAlphaValue")?.ToString(), out var alpha) ? alpha : null,
                 Flag("TaskbarBorder"), ColorOf("TaskbarBorderColour"),
-                Number("EdgeLineWidth") is { } width ? Math.Clamp(width, 50, 400) / 100d : null);
+                Number("EdgeLineWidth") is { } width ? Start11Defaults.WidthOf(width) : null,
+                Flag("RimLight"),
+                Number("RimLightStrength") is { } strength ? Start11Defaults.GlassStrengthOf(strength) : null,
+                SystemUsesLightTheme());
         }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
