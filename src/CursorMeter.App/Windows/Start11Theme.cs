@@ -48,19 +48,31 @@ internal sealed record Start11Style(
     {
         var rgb = Background ?? AutomaticBackground;
         Color? outline = null;
+        int strength = GlassStrength ?? Start11Defaults.DefaultGlassStrength;
+        bool glass = Glass == true;
         if (Start11Defaults.OutlineOn(Border))
         {
-            // The glass outline is drawn from a light and a dark tint of its colour, so without a chosen
-            // colour it starts from a neutral grey.
             var (r, g, b, a) = Start11Defaults.AutomaticOutline(LightTheme);
-            outline = Outline ?? (Glass == true ? Color.FromRgb(0x80, 0x80, 0x80) : Color.FromArgb(a, r, g, b));
+            if (Outline is { } chosen)
+            {
+                // A colour chosen, by the user or by a colour scheme, is drawn as it is, all around the
+                // island. Start11 only shades the automatic outline; the intensity fades the chosen one.
+                outline = glass ? Color.FromArgb(Start11Defaults.GlassAlpha(strength), chosen.R, chosen.G, chosen.B) : chosen;
+                glass = false;
+            }
+            else
+            {
+                // The shaded glass outline is drawn from a light and a dark tint of its colour, so without a
+                // chosen colour it starts from a neutral grey.
+                outline = glass ? Color.FromRgb(0x80, 0x80, 0x80) : Color.FromArgb(a, r, g, b);
+            }
         }
 
         return new IslandLook(Color.FromArgb(Start11Defaults.FillAlpha(BlurOff, Alpha), rgb.R, rgb.G, rgb.B),
             outline, Width ?? Start11Defaults.Width, radius)
         {
-            Glass = Glass == true,
-            GlassStrength = GlassStrength ?? Start11Defaults.DefaultGlassStrength,
+            Glass = glass,
+            GlassStrength = strength,
         };
     }
 

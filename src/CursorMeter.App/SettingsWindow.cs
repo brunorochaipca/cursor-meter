@@ -338,7 +338,9 @@ internal sealed class SettingsWindow : Window
             lines.Children.Add(style.Width is { } width
                 ? Reading($"Espessura lida do Start11: {width:0.##} px.")
                 : Reading($"Start11: espessura predefinida, {Start11Defaults.Width:0.##} px."));
-            lines.Children.Add(style.Glass == true
+            lines.Children.Add(style is { Glass: true, Outline: not null }
+                ? Reading($"Start11: contorno vítreo na cor escolhida, intensidade {style.GlassStrength ?? Start11Defaults.DefaultGlassStrength}%.")
+                : style.Glass == true
                 ? Reading($"Start11: contorno com brilho (efeito vítreo), intensidade {style.GlassStrength ?? Start11Defaults.DefaultGlassStrength}%.")
                 : Reading("Start11: contorno de cor sólida."));
         }

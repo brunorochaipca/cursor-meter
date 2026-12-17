@@ -51,4 +51,11 @@ public static class Start11Defaults
         Math.Clamp(hundredths, MinWidthHundredths, MaxWidthHundredths) / 100d;
 
     public static int GlassStrengthOf(int percent) => Math.Clamp(percent, MinGlassStrength, MaxGlassStrength);
+
+    /// <summary>
+    /// Opacity of a chosen outline colour at a glass intensity: full at the default 100% and above, fading
+    /// towards the lowest intensity.
+    /// </summary>
+    public static byte GlassAlpha(int strengthPercent) =>
+        (byte)Math.Round(Math.Min(1d, GlassStrengthOf(strengthPercent) / (double)DefaultGlassStrength) * 255);
 }

@@ -88,6 +88,16 @@ public class Start11DefaultsTests
         Assert.Equal(expected, Start11Defaults.GlassStrengthOf(percent));
     }
 
+    [Theory]
+    [InlineData(25, 64)]
+    [InlineData(50, 128)]
+    [InlineData(100, 255)]
+    [InlineData(200, 255)]
+    public void A_chosen_outline_colour_is_full_at_the_default_intensity_and_fades_below_it(int percent, int alpha)
+    {
+        Assert.Equal((byte)alpha, Start11Defaults.GlassAlpha(percent));
+    }
+
     [Fact]
     public void The_automatic_colour_follows_the_windows_theme()
     {
