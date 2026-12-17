@@ -312,7 +312,7 @@ internal sealed class SettingsWindow : Window
     private Control Start11Readings()
     {
         if (_startStyle is not { } style)
-            return Reading("não foi possível ler o Start11. O CursorMeter usa os valores predefinidos do Start11 3: cor do tema do Windows, opacidade de 80% e contorno de 1,25 px.", true);
+            return Reading("não foi possível ler o Start11. O CursorMeter usa os valores predefinidos do Start11 3: cor do tema do Windows, ilha sólida e contorno de 1,25 px.", true);
 
         var lines = new StackPanel { Spacing = 4 };
         lines.Children.Add(style.Islands is { } enabled
@@ -322,9 +322,12 @@ internal sealed class SettingsWindow : Window
         lines.Children.Add(style.Background is { } background
             ? Reading($"Cor lida do Start11: {Hex(background)}.")
             : Reading($"Start11: cor automática, do tema do Windows ({(style.LightTheme ? "claro" : "escuro")}): {Hex(style.AutomaticBackground)}."));
-        lines.Children.Add(style.Alpha is { } alpha
-            ? Reading($"Opacidade lida do Start11: {Math.Round(alpha * 100d / 255)}% (alfa {alpha}/255).")
-            : Reading($"Start11: opacidade predefinida, {Math.Round(Start11Defaults.Alpha * 100d / 255)}%."));
+        if (!style.BlurOff)
+            lines.Children.Add(Reading("Start11: papel de parede desfocado, a ilha é sólida e a transparência do Start11 não se aplica."));
+        else
+            lines.Children.Add(style.Alpha is { } alpha
+                ? Reading($"Start11: sem desfoque, opacidade lida {Math.Round(alpha * 100d / 255)}% (alfa {alpha}/255).")
+                : Reading($"Start11: sem desfoque, opacidade predefinida {Math.Round(Start11Defaults.Alpha * 100d / 255)}%."));
         if (style.Border == false)
             lines.Children.Add(Reading("Start11: contorno desligado."));
         else

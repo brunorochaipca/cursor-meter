@@ -51,8 +51,18 @@ public class Start11DefaultsTests
     [Fact]
     public void The_automatic_colour_follows_the_windows_theme()
     {
-        Assert.Equal(((byte)0xF3, (byte)0xF3, (byte)0xF3), Start11Defaults.AutomaticBackground(lightTheme: true));
-        Assert.Equal(((byte)0x1C, (byte)0x1C, (byte)0x1C), Start11Defaults.AutomaticBackground(lightTheme: false));
+        Assert.Equal(((byte)0xF8, (byte)0xF8, (byte)0xF8), Start11Defaults.AutomaticBackground(lightTheme: true));
+        Assert.Equal(((byte)0x20, (byte)0x20, (byte)0x20), Start11Defaults.AutomaticBackground(lightTheme: false));
+    }
+
+    [Theory]
+    [InlineData(false, null, 255)]
+    [InlineData(false, 102, 255)]
+    [InlineData(true, null, 204)]
+    [InlineData(true, 102, 102)]
+    public void The_transparency_slider_only_counts_when_the_wallpaper_blur_is_off(bool blurOff, int? alpha, int expected)
+    {
+        Assert.Equal(expected, Start11Defaults.FillAlpha(blurOff, (byte?)alpha));
     }
 
     [Fact]

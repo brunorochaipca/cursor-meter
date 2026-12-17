@@ -32,10 +32,11 @@ internal sealed record IslandLook(Color Fill, Color? Outline, double OutlineWidt
 
 /// <param name="Glass">The outline is the glass one, <c>RimLight</c> in the registry.</param>
 /// <param name="GlassStrength"><c>RimLightStrength</c>, the intensity of the glass glow in percent.</param>
+/// <param name="BlurOff"><c>TaskbarDisallowBlur</c>: without the wallpaper blur the island takes the transparency of Start11; with it the island is solid.</param>
 /// <param name="LightTheme">The Windows taskbar theme is light, which the automatic colours of Start11 follow.</param>
 internal sealed record Start11Style(
     bool? Islands, Color? Background, byte? Alpha, bool? Border, Color? Outline, double? Width,
-    bool? Glass = null, int? GlassStrength = null, bool LightTheme = false)
+    bool? Glass = null, int? GlassStrength = null, bool LightTheme = false, bool BlurOff = false)
 {
     public IslandLook Look(double radius)
     {
@@ -49,7 +50,7 @@ internal sealed record Start11Style(
             outline = Outline ?? (Glass == true ? Color.FromRgb(0x80, 0x80, 0x80) : Color.FromArgb(a, r, g, b));
         }
 
-        return new IslandLook(Color.FromArgb(Alpha ?? Start11Defaults.Alpha, rgb.R, rgb.G, rgb.B),
+        return new IslandLook(Color.FromArgb(Start11Defaults.FillAlpha(BlurOff, Alpha), rgb.R, rgb.G, rgb.B),
             outline, Width ?? Start11Defaults.Width, radius)
         {
             Glass = Glass == true,
@@ -117,7 +118,8 @@ internal static class Start11Theme
                 Number("EdgeLineWidth") is { } width ? Start11Defaults.WidthOf(width) : null,
                 Flag("RimLight"),
                 Number("RimLightStrength") is { } strength ? Start11Defaults.GlassStrengthOf(strength) : null,
-                SystemUsesLightTheme());
+                SystemUsesLightTheme(),
+                Flag("TaskbarDisallowBlur") == true);
         }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {

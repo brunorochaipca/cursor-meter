@@ -26,8 +26,15 @@ public static class Start11Defaults
     public const int DefaultGlassStrength = 100;
 
     /// <summary>The colour of the taskbar when Start11 follows the Windows theme.</summary>
+    /// <summary>
+    /// Opacity of the island fill. With the wallpaper blur on, which is the default, Start11 3 draws the
+    /// island fully solid and ignores the transparency slider. Only with the blur off (<c>TaskbarDisallowBlur</c>)
+    /// does the slider (<c>TaskbarAlphaValue</c>) make the island translucent.
+    /// </summary>
+    public static byte FillAlpha(bool blurOff, byte? alpha) => blurOff ? alpha ?? Alpha : (byte)255;
+
     public static (byte R, byte G, byte B) AutomaticBackground(bool lightTheme) =>
-        lightTheme ? ((byte)0xF3, (byte)0xF3, (byte)0xF3) : ((byte)0x1C, (byte)0x1C, (byte)0x1C);
+        lightTheme ? ((byte)0xF8, (byte)0xF8, (byte)0xF8) : ((byte)0x20, (byte)0x20, (byte)0x20);
 
     /// <summary>
     /// The outline when no colour is chosen: a faint line that is lighter than the island on a dark theme
