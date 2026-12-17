@@ -500,9 +500,9 @@ internal sealed class SettingsWindow : Window
                 Group("Texto e barras"),
                 Card("Tamanho do texto", "Apenas na ilha do Windhawk.",
                     Slide(8, 18, Settings.IslandTextSize, "{0} px", value => Change(s => s with { IslandTextSize = value }))),
-                PaddingCards(),
                 Card("Espessura das barras", "Altura das barras de progresso.",
                     Slide(2, 14, Settings.IslandBarThickness, "{0} px", value => Change(s => s with { IslandBarThickness = value }))),
+                PaddingGroup(),
                 ResetButton("Repor texto e barras", () => Change(s => s with
                 {
                     IslandTextSize = AppSettings.DefaultIslandTextSize,
@@ -579,23 +579,23 @@ internal sealed class SettingsWindow : Window
                 .. corners,
                 Group("Texto"),
                 Card("Tamanho do texto", "Em relação ao tamanho normal.", scale),
-                PaddingCards(),
+                PaddingGroup(),
             ]);
     }
 
     // The inner margins are the same for every island and box, with Start11, Windhawk or the plain taskbar.
     // Linked, one slider moves both sides so the text sits symmetric. Unlinked, each side has its own.
-    private Control PaddingCards()
+    private Control PaddingGroup()
     {
         var left = Slide(0, 32, Settings.PaddingLeft, "{0} px", value => Change(s => s with { PaddingLeft = value }));
         var right = Slide(0, 32, Settings.PaddingRight, "{0} px", value => Change(s => s with { PaddingRight = value }));
         var both = Slide(0, 32, Settings.PaddingLeft, "{0} px",
             value => Change(s => s with { PaddingLeft = value, PaddingRight = value }));
 
-        var bothCard = Card("Margem interna",
-            "Entre o bordo da caixa e o texto, dos dois lados. Aplica-se a todas as ilhas e barras.", both);
-        var leftCard = Card("Margem interna esquerda", "Entre o bordo esquerdo da caixa e os nomes.", left);
-        var rightCard = Card("Margem interna direita", "Entre as percentagens e o bordo direito da caixa.", right);
+        var bothCard = Card("Esquerda e direita",
+            "Entre o bordo da caixa e o texto. Aplica-se a todas as ilhas e barras.", both);
+        var leftCard = Card("Esquerda", "Entre o bordo esquerdo da caixa e os nomes.", left);
+        var rightCard = Card("Direita", "Entre as percentagens e o bordo direito da caixa.", right);
 
         void Show(bool linked)
         {
@@ -624,8 +624,9 @@ internal sealed class SettingsWindow : Window
         Show(Settings.PaddingLinked);
 
         var panel = new StackPanel { Spacing = 6 };
-        panel.Children.Add(Card("Sincronizar as margens internas",
-            "Esquerda e direita ficam iguais, para o texto ficar simétrico na caixa.", sync));
+        panel.Children.Add(Group("Margens internas"));
+        panel.Children.Add(Card("Sincronizar esquerda e direita",
+            "Os dois lados ficam iguais, para o texto ficar simétrico na caixa.", sync));
         panel.Children.Add(bothCard);
         panel.Children.Add(leftCard);
         panel.Children.Add(rightCard);
