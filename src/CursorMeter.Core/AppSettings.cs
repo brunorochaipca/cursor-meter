@@ -66,16 +66,17 @@ public sealed record AppSettings
     /// <summary>Size of the text relative to the default, in percent.</summary>
     public int TextScale { get; init; } = 100;
 
-    // Space between the edge of the box and the text and bars, in device-independent pixels. The right side
-    // starts 2 narrower because the percentages are right aligned and look further in than the names.
-    public const int DefaultPaddingLeft = 8;
-    public const int DefaultPaddingRight = 6;
+    // Space between the edge of the box and the text and bars, in device-independent pixels.
+    public const int DefaultPadding = 8;
 
     /// <summary>Inner margin at the left of the box, on every island and box of the bars.</summary>
-    public int PaddingLeft { get; init; } = DefaultPaddingLeft;
+    public int PaddingLeft { get; init; } = DefaultPadding;
 
-    /// <summary>Inner margin at the right of the box.</summary>
-    public int PaddingRight { get; init; } = DefaultPaddingRight;
+    /// <summary>Inner margin at the right of the box. While <see cref="PaddingLinked"/> it is the left one.</summary>
+    public int PaddingRight { get; init; } = DefaultPadding;
+
+    /// <summary>Keeps the two inner margins equal, so the text sits symmetric in the box.</summary>
+    public bool PaddingLinked { get; init; } = true;
 
     public bool Outline { get; init; } = true;
 
@@ -171,7 +172,7 @@ public sealed record AppSettings
             IslandOpacity = Auto(IslandOpacity, 0, 100),
             IslandTextSize = Math.Clamp(IslandTextSize, 8, 18),
             PaddingLeft = Math.Clamp(PaddingLeft, 0, 32),
-            PaddingRight = Math.Clamp(PaddingRight, 0, 32),
+            PaddingRight = PaddingLinked ? Math.Clamp(PaddingLeft, 0, 32) : Math.Clamp(PaddingRight, 0, 32),
             IslandBarThickness = Math.Clamp(IslandBarThickness, 2, 14),
             IslandBackground = NormalizeColor(IslandBackground),
             IslandTextColor = NormalizeColor(IslandTextColor),
@@ -227,13 +228,9 @@ public sealed record AppSettings
 
         var defaults = Default;
 
-        // Earlier versions kept one padding for the island of Windhawk, with the right side 2 narrower.
-        int? legacyLeft = null, legacyRight = null;
-        if (values.TryGetValue("IslandPadding", out var legacy) && int.TryParse(legacy, NumberStyles.Integer, CultureInfo.InvariantCulture, out var old))
-        {
-            legacyLeft = old;
-            legacyRight = Math.Max(0, old - 2);
-        }
+        // Earlier versions kept one padding for the island of Windhawk, which now sets both sides.
+        int? legacy = values.TryGetValue("IslandPadding", out var old)
+            && int.TryParse(old, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : null;
 
         return new AppSettings
         {
@@ -258,8 +255,9 @@ public sealed record AppSettings
             IslandTextColor = Text(values, nameof(IslandTextColor)),
             BackgroundOpacity = Number(values, nameof(BackgroundOpacity), defaults.BackgroundOpacity),
             TextScale = Number(values, nameof(TextScale), defaults.TextScale),
-            PaddingLeft = Number(values, nameof(PaddingLeft), legacyLeft ?? defaults.PaddingLeft),
-            PaddingRight = Number(values, nameof(PaddingRight), legacyRight ?? defaults.PaddingRight),
+            PaddingLeft = Number(values, nameof(PaddingLeft), legacy ?? defaults.PaddingLeft),
+            PaddingRight = Number(values, nameof(PaddingRight), legacy ?? defaults.PaddingRight),
+            PaddingLinked = Flag(values, nameof(PaddingLinked), defaults.PaddingLinked),
             Radius = Number(values, nameof(Radius), defaults.Radius),
             BarSpacing = Number(values, nameof(BarSpacing), defaults.BarSpacing),
             RefreshMinutes = Number(values, nameof(RefreshMinutes), defaults.RefreshMinutes),
@@ -313,6 +311,7 @@ public sealed record AppSettings
         Line(nameof(TextScale), s.TextScale);
         Line(nameof(PaddingLeft), s.PaddingLeft);
         Line(nameof(PaddingRight), s.PaddingRight);
+        Line(nameof(PaddingLinked), s.PaddingLinked ? 1 : 0);
         Line(nameof(BarSpacing), s.BarSpacing);
         Line(nameof(Pools), s.Pools);
         Line(nameof(ShowRemaining), s.ShowRemaining ? 1 : 0);

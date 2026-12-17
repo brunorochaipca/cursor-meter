@@ -34,10 +34,10 @@ internal sealed class BarStyle
     public int RingDiameter { get; init; } = AppSettings.Default.RingDiameter;
 
     /// <summary>Inner margin at the left of the box, in device-independent pixels.</summary>
-    public double PaddingLeft { get; init; } = AppSettings.DefaultPaddingLeft;
+    public double PaddingLeft { get; init; } = AppSettings.DefaultPadding;
 
     /// <summary>Inner margin at the right of the box, in device-independent pixels.</summary>
-    public double PaddingRight { get; init; } = AppSettings.DefaultPaddingRight;
+    public double PaddingRight { get; init; } = AppSettings.DefaultPadding;
 
     /// <summary>Thickness of the progress bars, in device-independent pixels.</summary>
     public double BarThickness { get; init; } = AppSettings.DefaultIslandBarThickness;

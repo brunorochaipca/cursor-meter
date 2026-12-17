@@ -52,6 +52,7 @@ public sealed class AppSettingsTests
             IslandTextSize = 12,
             PaddingLeft = 10,
             PaddingRight = 3,
+            PaddingLinked = false,
             IslandBarThickness = 8,
         };
 
@@ -94,7 +95,7 @@ public sealed class AppSettingsTests
     {
         var parsed = AppSettings.Parse(
             "IslandWidth=9999\nIslandHeight=-40\nIslandMarginLeft=-3\nIslandMarginBottom=900\nIslandRadius=-1\nIslandOpacity=300\n"
-            + "IslandTextSize=2\nPaddingLeft=99\nPaddingRight=-4\nIslandBarThickness=0\nIslandBackground=blue");
+            + "IslandTextSize=2\nPaddingLinked=0\nPaddingLeft=99\nPaddingRight=-4\nIslandBarThickness=0\nIslandBackground=blue");
 
         Assert.Equal(600, parsed.IslandWidth);
         Assert.Equal(-1, parsed.IslandHeight);
@@ -111,20 +112,27 @@ public sealed class AppSettingsTests
     }
 
     [Fact]
-    public void The_inner_margins_start_where_the_island_always_had_them()
+    public void The_inner_margins_are_equal_until_the_user_unlinks_them()
     {
-        Assert.Equal((8, 6), (AppSettings.Default.PaddingLeft, AppSettings.Default.PaddingRight));
-        Assert.Equal((8, 6), (AppSettings.Parse("Theme=Dark").PaddingLeft, AppSettings.Parse("Theme=Dark").PaddingRight));
+        Assert.True(AppSettings.Default.PaddingLinked);
+        Assert.Equal((8, 8), (AppSettings.Default.PaddingLeft, AppSettings.Default.PaddingRight));
+
+        // Linked, the right margin follows the left one whatever the file says.
+        var linked = AppSettings.Parse("PaddingLeft=12\nPaddingRight=3");
+        Assert.Equal((12, 12), (linked.PaddingLeft, linked.PaddingRight));
+
+        var apart = AppSettings.Parse("PaddingLinked=0\nPaddingLeft=12\nPaddingRight=3");
+        Assert.Equal((12, 3), (apart.PaddingLeft, apart.PaddingRight));
+        Assert.Equal(apart, AppSettings.Parse(apart.Format()));
     }
 
     [Fact]
-    public void The_old_island_padding_becomes_the_two_inner_margins()
+    public void The_old_island_padding_becomes_both_inner_margins()
     {
         var old = AppSettings.Parse("IslandPadding=10");
-        Assert.Equal((10, 8), (old.PaddingLeft, old.PaddingRight));
-        Assert.Equal((0, 0), (AppSettings.Parse("IslandPadding=0").PaddingLeft, AppSettings.Parse("IslandPadding=1").PaddingRight));
+        Assert.Equal((10, 10), (old.PaddingLeft, old.PaddingRight));
 
-        var both = AppSettings.Parse("IslandPadding=10\nPaddingLeft=4\nPaddingRight=5");
+        var both = AppSettings.Parse("IslandPadding=10\nPaddingLinked=0\nPaddingLeft=4\nPaddingRight=5");
         Assert.Equal((4, 5), (both.PaddingLeft, both.PaddingRight));
     }
 
