@@ -130,7 +130,7 @@ internal sealed partial class FlyoutWindow : Window
                 : "Inicia sessão em cursor.com no Firefox.";
         string? warning = firefox.ClearsCookiesOnClose
             ? "⚠ O Firefox apaga os cookies ao fechar, por isso não guarda a sessão. "
-                + "Em Definições › Privacidade e segurança › Cookies, abre \"Gerir exceções\" e permite https://cursor.com. "
+                + "Em Definições › Privacidade e segurança › Cookies, abre \"Gerir excepções\" e permite https://cursor.com. "
                 + "Se for uma política da organização, usa o Cursor."
             : firefox.AlwaysPrivate
                 ? "⚠ O Firefox está sempre em modo privado, que não guarda a sessão. "

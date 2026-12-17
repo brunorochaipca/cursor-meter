@@ -1286,7 +1286,7 @@ internal sealed class TaskbarEmbedder : IDisposable
             return default;
         var taskbar = NativeMethods.FindWindow("Shell_TrayWnd", null);
         if (taskbar == IntPtr.Zero || !NativeMethods.GetWindowRect(taskbar, out var rect))
-            return new(false, "Não foi possível detetar a barra de tarefas.");
+            return new(false, "Não foi possível detectar a barra de tarefas.");
         var bounds = ToPx(rect);
         var edge = TaskbarLayout.DetectEdge(bounds, MonitorOf(taskbar, rect));
         if (TaskbarLayout.IsVertical(edge))
@@ -1297,7 +1297,7 @@ internal sealed class TaskbarEmbedder : IDisposable
         if (kind == TaskbarKind.Windhawk)
         {
             if (WindhawkTheme.Current() is not { } info)
-                return new(false, "Ativa o mod Adaptive Taskbar Island no Windhawk para usar a ilha.");
+                return new(false, "Activa o mod Adaptive Taskbar Island no Windhawk para usar a ilha.");
             var limit = WindhawkIsland.WidthLimit(bounds.Width, info, SettingsStore.Current.IslandMarginLeft, dpi);
             return limit.AvailablePx < WindhawkIsland.MinWidthPx
                 ? new(false, $"Reserva pelo menos {WindhawkIsland.MinWidthPx} px livres após as margens ou reduz a margem esquerda em Estilo ilha.", WidthLimit: limit)
@@ -1307,7 +1307,7 @@ internal sealed class TaskbarEmbedder : IDisposable
             return new(true, "O CursorMeter pode acompanhar o estilo das ilhas do Start11.");
         return noRoom is not null
             ? new(false, "Não há espaço para a ilha neste momento. Com o estilo ilha ligado, as barras podem flutuar.")
-            : new(false, "O estilo ilha requer o Start11 v3 com Taskbar Islands ativo numa barra horizontal.");
+            : new(false, "O estilo ilha requer o Start11 v3 com Taskbar Islands activo numa barra horizontal.");
     }
 
     /// <summary>The bounds of every screen, in screen pixels.</summary>

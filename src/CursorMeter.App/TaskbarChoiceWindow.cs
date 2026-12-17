@@ -58,7 +58,7 @@ internal sealed class TaskbarChoiceWindow : Window
             var text = new StackPanel { Spacing = 2 };
             text.Children.Add(new TextBlock
             {
-                Text = TaskbarSetup.Name(kind) + (kind == suggested ? "  (detetado)" : ""),
+                Text = TaskbarSetup.Name(kind) + (kind == suggested ? "  (detectado)" : ""),
                 FontWeight = FontWeight.SemiBold,
                 Foreground = new SolidColorBrush(Color.Parse("#ECEAE2")),
             });

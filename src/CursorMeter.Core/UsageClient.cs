@@ -163,7 +163,7 @@ public sealed class UsageClient : IDisposable
         if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             throw new CursorAuthException("A sessão do Cursor expirou. Volta a entrar no Cursor.");
         if ((int)response.StatusCode is >= 300 and < 400)
-            throw new CursorUsageException("O Cursor redirecionou o pedido de utilização.");
+            throw new CursorUsageException("O Cursor redireccionou o pedido de utilização.");
         if (!response.IsSuccessStatusCode)
             throw new CursorUsageException($"O Cursor não devolveu a utilização ({(int)response.StatusCode}).");
 

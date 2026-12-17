@@ -248,7 +248,7 @@ begin
     else if AdminSelection = ChoiceUninstallFirst then
       WizardForm.NextButton.Caption := 'Desinstalar'
     else
-      WizardForm.NextButton.Caption := 'Atualizar';
+      WizardForm.NextButton.Caption := 'Actualizar';
     WizardForm.NextButton.Visible := Chosen;
     WizardForm.NextButton.Enabled := Chosen;
     // The shield marks the click that raises a UAC: Instalar in admin mode, or Desinstalar when the
@@ -368,7 +368,7 @@ begin
     AdminInfo.AutoSize := False;
     AdminInfo.WordWrap := True;
     AdminInfo.Caption :=
-      'Foi detetado o Start11 ' + Start11Version + '. Com esta versão, abrir e fechar o menu Iniciar ou a Vista de Tarefas ' +
+      'Foi detectado o Start11 ' + Start11Version + '. Com esta versão, abrir e fechar o menu Iniciar ou a Vista de Tarefas ' +
       'com o rato deixa a barra de tarefas por cima das barras do CursorMeter até ao próximo clique. ' +
       'Por isso recomendamos o modo administrador (experimental), que as mantém sempre visíveis.';
     TopPos := AdminInfo.Height + ScaleY(8);
@@ -567,7 +567,7 @@ begin
   if ExistingAdmin then
     UninstallText := UninstallText + ' Pede permissão de administrador uma vez, para remover a tarefa agendada.';
 
-  CreateCard(ChoiceUpdate, 'Atualizar (manter o modo atual)', UpdateText, AdminInfo.Height + ScaleY(8), ScaleY(72));
+  CreateCard(ChoiceUpdate, 'Actualizar (manter o modo actual)', UpdateText, AdminInfo.Height + ScaleY(8), ScaleY(72));
   CreateCard(ChoiceUninstallFirst, 'Desinstalar primeiro a versão instalada', UninstallText,
     AdminInfo.Height + ScaleY(88), ScaleY(72));
 end;
@@ -577,11 +577,11 @@ begin
   if ExistingInstall then
   begin
     WizardForm.PageNameLabel.Caption := 'O CursorMeter já está instalado';
-    WizardForm.PageDescriptionLabel.Caption := 'Escolha se atualiza ou se desinstala primeiro a versão instalada.';
+    WizardForm.PageDescriptionLabel.Caption := 'Escolha se actualiza ou se desinstala primeiro a versão instalada.';
   end
   else
   begin
-    WizardForm.PageNameLabel.Caption := 'Selecione o modo de instalação';
+    WizardForm.PageNameLabel.Caption := 'Seleccione o modo de instalação';
     WizardForm.PageDescriptionLabel.Caption :=
       'Escolha se o CursorMeter pede permissão de administrador.';
   end;

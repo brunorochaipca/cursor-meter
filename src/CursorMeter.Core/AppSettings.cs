@@ -66,6 +66,22 @@ public sealed record AppSettings
     /// <summary>Size of the text relative to the default, in percent.</summary>
     public int TextScale { get; init; } = 100;
 
+    public const int MinTextScale = 80;
+    public const int MaxTextScale = 140;
+    public const int DefaultBarThickness = 6;
+
+    /// <summary>Thickness of the progress bars, in device-independent pixels.</summary>
+    public int BarThickness { get; init; } = DefaultBarThickness;
+
+    /// <summary>
+    /// The floating bars have a text size, colour and bar thickness of their own. Off, they use the general ones.
+    /// </summary>
+    public bool FloatingCustom { get; init; }
+
+    public int FloatingTextScale { get; init; } = 100;
+    public string? FloatingTextColor { get; init; }
+    public int FloatingBarThickness { get; init; } = DefaultBarThickness;
+
     // Space between the edge of the box and the text and bars, in device-independent pixels.
     public const int DefaultPadding = 8;
 
@@ -122,9 +138,6 @@ public sealed record AppSettings
     // pixels and become physical pixels only when the island is placed. -1 follows the Windhawk mods.
     public const int DefaultIslandWidth = 252;
     public const int DefaultIslandMarginLeft = 8;
-    public const int DefaultIslandTextSize = 11;
-    public const int DefaultIslandBarThickness = 6;
-
     /// <summary>Width of the island. It shrinks to the room the left reserve of the taskbar leaves.</summary>
     public int IslandWidth { get; init; } = DefaultIslandWidth;
 
@@ -146,13 +159,6 @@ public sealed record AppSettings
     /// <summary>Opacity of the island in percent; -1 follows the taskbar style.</summary>
     public int IslandOpacity { get; init; } = -1;
 
-    /// <summary>Colour of the text in the island; <c>null</c> is the text colour of the other looks.</summary>
-    public string? IslandTextColor { get; init; }
-
-    public int IslandTextSize { get; init; } = DefaultIslandTextSize;
-
-    public int IslandBarThickness { get; init; } = DefaultIslandBarThickness;
-
     public static AppSettings Default { get; } = new();
 
     /// <summary>The same settings with every value brought into its range.</summary>
@@ -170,16 +176,17 @@ public sealed record AppSettings
             IslandMarginBottom = Auto(IslandMarginBottom, 0, 32),
             IslandRadius = Auto(IslandRadius, 0, 32),
             IslandOpacity = Auto(IslandOpacity, 0, 100),
-            IslandTextSize = Math.Clamp(IslandTextSize, 8, 18),
             PaddingLeft = Math.Clamp(PaddingLeft, 0, 32),
             PaddingRight = PaddingLinked ? Math.Clamp(PaddingLeft, 0, 32) : Math.Clamp(PaddingRight, 0, 32),
-            IslandBarThickness = Math.Clamp(IslandBarThickness, 2, 14),
+            BarThickness = Math.Clamp(BarThickness, 2, 14),
+            FloatingTextScale = Math.Clamp(FloatingTextScale, MinTextScale, MaxTextScale),
+            FloatingTextColor = NormalizeColor(FloatingTextColor),
+            FloatingBarThickness = Math.Clamp(FloatingBarThickness, 2, 14),
             IslandBackground = NormalizeColor(IslandBackground),
-            IslandTextColor = NormalizeColor(IslandTextColor),
             Theme = Enum.IsDefined(Theme) ? Theme : BarTheme.Auto,
             Pools = Enum.IsDefined(Pools) ? Pools : PoolView.Both,
             BackgroundOpacity = Math.Clamp(BackgroundOpacity, 0, 100),
-            TextScale = Math.Clamp(TextScale, 80, 110),
+            TextScale = Math.Clamp(TextScale, MinTextScale, MaxTextScale),
             Radius = Math.Clamp(Radius, -1, 16),
             BarSpacing = Math.Clamp(BarSpacing, 0, 16),
             RefreshMinutes = Math.Clamp(RefreshMinutes, 1, 60),
@@ -232,6 +239,18 @@ public sealed record AppSettings
         int? legacy = values.TryGetValue("IslandPadding", out var old)
             && int.TryParse(old, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : null;
 
+        // The text size, text colour and bar thickness of the Windhawk island are now the general ones. A value
+        // the user had set there (not the old default) carries over unless the general one was changed since.
+        int scale = Number(values, nameof(TextScale), defaults.TextScale);
+        if (scale == defaults.TextScale && values.TryGetValue("IslandTextSize", out var oldSize)
+            && int.TryParse(oldSize, NumberStyles.Integer, CultureInfo.InvariantCulture, out var px) && px != 11)
+            scale = (int)Math.Round(px * 100d / (32d / 3));
+        int thickness = Number(values, nameof(BarThickness), defaults.BarThickness);
+        if (!values.ContainsKey(nameof(BarThickness)) && values.TryGetValue("IslandBarThickness", out var oldThickness)
+            && int.TryParse(oldThickness, NumberStyles.Integer, CultureInfo.InvariantCulture, out var bar))
+            thickness = bar;
+        string? textColor = Text(values, nameof(TextColor)) ?? Text(values, "IslandTextColor");
+
         return new AppSettings
         {
             Theme = Enumeration(values, nameof(Theme), defaults.Theme),
@@ -249,12 +268,14 @@ public sealed record AppSettings
             IslandMarginBottom = Number(values, nameof(IslandMarginBottom), defaults.IslandMarginBottom),
             IslandRadius = Number(values, nameof(IslandRadius), defaults.IslandRadius),
             IslandOpacity = Number(values, nameof(IslandOpacity), defaults.IslandOpacity),
-            IslandTextSize = Number(values, nameof(IslandTextSize), defaults.IslandTextSize),
-            IslandBarThickness = Number(values, nameof(IslandBarThickness), defaults.IslandBarThickness),
             IslandBackground = Text(values, nameof(IslandBackground)),
-            IslandTextColor = Text(values, nameof(IslandTextColor)),
             BackgroundOpacity = Number(values, nameof(BackgroundOpacity), defaults.BackgroundOpacity),
-            TextScale = Number(values, nameof(TextScale), defaults.TextScale),
+            TextScale = scale,
+            BarThickness = thickness,
+            FloatingCustom = Flag(values, nameof(FloatingCustom), defaults.FloatingCustom),
+            FloatingTextScale = Number(values, nameof(FloatingTextScale), defaults.FloatingTextScale),
+            FloatingTextColor = Text(values, nameof(FloatingTextColor)),
+            FloatingBarThickness = Number(values, nameof(FloatingBarThickness), defaults.FloatingBarThickness),
             PaddingLeft = Number(values, nameof(PaddingLeft), legacy ?? defaults.PaddingLeft),
             PaddingRight = Number(values, nameof(PaddingRight), legacy ?? defaults.PaddingRight),
             PaddingLinked = Flag(values, nameof(PaddingLinked), defaults.PaddingLinked),
@@ -270,7 +291,7 @@ public sealed record AppSettings
             GlideBars = Flag(values, nameof(GlideBars), defaults.GlideBars),
             ShowRemaining = Flag(values, nameof(ShowRemaining), defaults.ShowRemaining),
             HideInFullscreen = Flag(values, nameof(HideInFullscreen), defaults.HideInFullscreen),
-            TextColor = Text(values, nameof(TextColor)),
+            TextColor = textColor,
             MutedColor = Text(values, nameof(MutedColor)),
             CursorColor = Text(values, nameof(CursorColor)),
             OtherColor = Text(values, nameof(OtherColor)),
@@ -301,14 +322,16 @@ public sealed record AppSettings
         Line(nameof(IslandRadius), s.IslandRadius);
         Line(nameof(IslandBackground), s.IslandBackground);
         Line(nameof(IslandOpacity), s.IslandOpacity);
-        Line(nameof(IslandTextColor), s.IslandTextColor);
-        Line(nameof(IslandTextSize), s.IslandTextSize);
-        Line(nameof(IslandBarThickness), s.IslandBarThickness);
         Line(nameof(Theme), s.Theme);
         Line(nameof(BackgroundOpacity), s.BackgroundOpacity);
         Line(nameof(Outline), s.Outline ? 1 : 0);
         Line(nameof(Radius), s.Radius);
         Line(nameof(TextScale), s.TextScale);
+        Line(nameof(BarThickness), s.BarThickness);
+        Line(nameof(FloatingCustom), s.FloatingCustom ? 1 : 0);
+        Line(nameof(FloatingTextScale), s.FloatingTextScale);
+        Line(nameof(FloatingTextColor), s.FloatingTextColor);
+        Line(nameof(FloatingBarThickness), s.FloatingBarThickness);
         Line(nameof(PaddingLeft), s.PaddingLeft);
         Line(nameof(PaddingRight), s.PaddingRight);
         Line(nameof(PaddingLinked), s.PaddingLinked ? 1 : 0);

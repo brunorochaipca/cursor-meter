@@ -40,17 +40,20 @@ internal sealed class BarStyle
     public double PaddingRight { get; init; } = AppSettings.DefaultPadding;
 
     /// <summary>Thickness of the progress bars, in device-independent pixels.</summary>
-    public double BarThickness { get; init; } = AppSettings.DefaultIslandBarThickness;
+    public double BarThickness { get; init; } = AppSettings.DefaultBarThickness;
 
     /// <summary>
-    /// The style of the bars. <paramref name="island"/> is set while they are the island of a Windhawk
-    /// taskbar: then the Taskbar Island settings decide the text and the bars. The inner margins are the same everywhere.
+    /// The style of the bars. The text size and colour and the thickness of the bars are the general ones, except
+    /// for <paramref name="floating"/> bars when the user gave them their own. The inner margins are the same everywhere.
     /// </summary>
-    public static BarStyle From(AppSettings settings, bool island = false, bool onLight = false, bool start11 = false) => new()
+    public static BarStyle From(AppSettings settings, bool onLight = false, bool start11 = false, bool floating = false)
     {
+        bool own = floating && settings.FloatingCustom;
+        return new()
+        {
         // On an island of Start11 the text is the one of its other islands, white or near black. The status
         // messages use it too, because the soft grey of the secondary text is hard to read on a coloured island.
-        Text = Pick(island ? settings.IslandTextColor ?? settings.TextColor : settings.TextColor,
+        Text = Pick(own ? settings.FloatingTextColor ?? settings.TextColor : settings.TextColor,
             onLight ? Palette.LightText : start11 ? Palette.SystemText : Palette.Text),
         Muted = Pick(settings.MutedColor,
             start11 ? (onLight ? Palette.LightText : Palette.SystemText) : onLight ? Palette.LightMuted : Palette.Muted),
@@ -60,17 +63,18 @@ internal sealed class BarStyle
         Hot = Pick(settings.HotColor, onLight ? Palette.LightHot : Palette.Hot),
         Track = onLight ? Palette.LightTrack : Palette.Track,
         PlainText = start11,
-        TextSize = island ? settings.IslandTextSize : BaseTextSize * settings.TextScale / 100d,
+        TextSize = BaseTextSize * (own ? settings.FloatingTextScale : settings.TextScale) / 100d,
         PaddingLeft = settings.PaddingLeft,
         PaddingRight = settings.PaddingRight,
-        BarThickness = island ? settings.IslandBarThickness : AppSettings.DefaultIslandBarThickness,
+        BarThickness = own ? settings.FloatingBarThickness : settings.BarThickness,
         WarnAt = settings.WarnAt,
         HotAt = settings.HotAt,
         Pools = settings.Pools,
         RingThickness = settings.RingThickness,
         RingDiameter = settings.RingDiameter,
         ShowRemaining = settings.ShowRemaining,
-    };
+        };
+    }
 
     /// <summary>The colour written as <c>#RRGGBB</c>, or <paramref name="fallback"/> when there is none.</summary>
     public static IBrush Pick(string? hex, IBrush fallback)

@@ -48,12 +48,14 @@ public sealed class AppSettingsTests
             IslandRadius = 14,
             IslandBackground = "#112233",
             IslandOpacity = 70,
-            IslandTextColor = "#EEEEEE",
-            IslandTextSize = 12,
             PaddingLeft = 10,
             PaddingRight = 3,
             PaddingLinked = false,
-            IslandBarThickness = 8,
+            BarThickness = 8,
+            FloatingCustom = true,
+            FloatingTextScale = 120,
+            FloatingTextColor = "#EEEEEE",
+            FloatingBarThickness = 10,
         };
 
         Assert.Equal(settings, AppSettings.Parse(settings.Format()));
@@ -95,7 +97,8 @@ public sealed class AppSettingsTests
     {
         var parsed = AppSettings.Parse(
             "IslandWidth=9999\nIslandHeight=-40\nIslandMarginLeft=-3\nIslandMarginBottom=900\nIslandRadius=-1\nIslandOpacity=300\n"
-            + "IslandTextSize=2\nPaddingLinked=0\nPaddingLeft=99\nPaddingRight=-4\nIslandBarThickness=0\nIslandBackground=blue");
+            + "TextScale=900\nPaddingLinked=0\nPaddingLeft=99\nPaddingRight=-4\nBarThickness=0\nFloatingTextScale=1\nFloatingBarThickness=99\n"
+            + "IslandBackground=blue");
 
         Assert.Equal(600, parsed.IslandWidth);
         Assert.Equal(-1, parsed.IslandHeight);
@@ -103,10 +106,12 @@ public sealed class AppSettingsTests
         Assert.Equal(32, parsed.IslandMarginBottom);
         Assert.Equal(-1, parsed.IslandRadius);
         Assert.Equal(100, parsed.IslandOpacity);
-        Assert.Equal(8, parsed.IslandTextSize);
+        Assert.Equal(AppSettings.MaxTextScale, parsed.TextScale);
         Assert.Equal(32, parsed.PaddingLeft);
         Assert.Equal(0, parsed.PaddingRight);
-        Assert.Equal(2, parsed.IslandBarThickness);
+        Assert.Equal(2, parsed.BarThickness);
+        Assert.Equal(AppSettings.MinTextScale, parsed.FloatingTextScale);
+        Assert.Equal(14, parsed.FloatingBarThickness);
         Assert.Null(parsed.IslandBackground);
         Assert.Equal(28, AppSettings.Parse("IslandHeight=3").IslandHeight);
     }
@@ -134,6 +139,30 @@ public sealed class AppSettingsTests
 
         var both = AppSettings.Parse("IslandPadding=10\nPaddingLinked=0\nPaddingLeft=4\nPaddingRight=5");
         Assert.Equal((4, 5), (both.PaddingLeft, both.PaddingRight));
+    }
+
+    [Fact]
+    public void The_text_and_bars_of_the_old_windhawk_island_become_the_general_ones()
+    {
+        // Changed by the user: carried over. 14 px against the 10.67 px of the default text is 131%.
+        var changed = AppSettings.Parse("IslandTextSize=14\nIslandBarThickness=9\nIslandTextColor=#EEEEEE");
+        Assert.Equal((131, 9, "#EEEEEE"), (changed.TextScale, changed.BarThickness, changed.TextColor));
+
+        // The old defaults, which every settings file has, change nothing.
+        var untouched = AppSettings.Parse("IslandTextSize=11\nTextScale=90\nIslandBarThickness=6");
+        Assert.Equal((90, 6, (string?)null), (untouched.TextScale, untouched.BarThickness, untouched.TextColor));
+
+        // What was set in the general settings wins.
+        var general = AppSettings.Parse("IslandTextSize=14\nTextColor=#112233\nIslandTextColor=#EEEEEE\nBarThickness=4\nIslandBarThickness=9");
+        Assert.Equal(("#112233", 4), (general.TextColor, general.BarThickness));
+    }
+
+    [Fact]
+    public void The_floating_bars_follow_the_general_look_until_the_user_customises_it()
+    {
+        Assert.False(AppSettings.Default.FloatingCustom);
+        Assert.False(AppSettings.Parse("Theme=Dark").FloatingCustom);
+        Assert.True(AppSettings.Parse("FloatingCustom=1").FloatingCustom);
     }
 
     [Fact]

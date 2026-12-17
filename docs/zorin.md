@@ -20,7 +20,7 @@ A extensão desenha na barra de tarefas as duas barras (Cursor e Outros), uma po
 
 Um clique nas barras abre o resumo, centrado por cima delas. Fecha com Esc ou com um clique noutra janela. O menu tem, por esta ordem: Mostrar resumo, Atualizar, Painel do Cursor, Definições, Iniciar com a sessão, Sair.
 
-Nas definições, a página **Aspeto** tem o tamanho do texto, o espaço entre as barras e a cor do texto.
+Nas definições, a página **Aspecto** tem o tamanho do texto, o espaço entre as barras e a cor do texto.
 
 ## Sem a extensão
 

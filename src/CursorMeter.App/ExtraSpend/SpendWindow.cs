@@ -238,7 +238,7 @@ internal sealed class SpendWindow : Window
         {
             // Ceiling minus the extra total, so the three numbers can be checked against each other.
             line += left >= 0
-                ? "\nRestam " + Money(left) + " (teto " + Money(ceilingCents) + " − gasto " + Money(view.TotalCents) + ")"
+                ? "\nRestam " + Money(left) + " (tecto " + Money(ceilingCents) + " − gasto " + Money(view.TotalCents) + ")"
                 : "\nTeto de " + Money(ceilingCents) + " excedido em " + Money(-left) + " (gasto " + Money(view.TotalCents) + ")";
         }
 

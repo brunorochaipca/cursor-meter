@@ -116,6 +116,7 @@ internal sealed class WidgetWindow : Window
             if (_floating == value)
                 return;
             _floating = value;
+            ApplyStyle();
             UpdateLook();
             UpdateFade();
         }
@@ -128,15 +129,12 @@ internal sealed class WidgetWindow : Window
     public void ShowIsland(IslandLook? island)
     {
         // Also redrawn when only the scale changed, as the bars move to a monitor with another zoom.
-        bool restyle = (_island?.Windhawk == true) != (island?.Windhawk == true);
         _island = island;
-        if (restyle)
-            ApplyStyle();
         UpdateLook();
     }
 
-    /// <summary>The island of a Windhawk taskbar takes its text, padding and bars from the Taskbar Island settings.</summary>
-    private void ApplyStyle() => _bars.ApplyStyle(BarStyle.From(_settings, _island?.Windhawk == true, _onLight, _start11));
+    /// <summary>The floating bars may have a text size, colour and bar thickness of their own.</summary>
+    private void ApplyStyle() => _bars.ApplyStyle(BarStyle.From(_settings, _onLight, _start11, _floating));
 
     private void OnSettingsChanged(object? sender, EventArgs e) => Dispatcher.UIThread.Post(() =>
     {

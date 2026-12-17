@@ -14,7 +14,7 @@ public static class UsageParser
     public static UsageQuotas Parse(JsonElement root)
     {
         if (root.ValueKind != JsonValueKind.Object)
-            throw new CursorUsageException("A resposta de utilização não é um objeto.");
+            throw new CursorUsageException("A resposta de utilização não é um objecto.");
 
         if (!TryGetObject(root, "planUsage", out var plan))
             throw new CursorUsageException("A resposta não inclui planUsage.");

@@ -120,7 +120,7 @@ internal sealed class SettingsWindow : Window
     private const string TaskbarPageName = "Barra de tarefas";
     private const string IslandPageName = "Estilo ilha";
     private const string RingPageName = "Indicadores circulares";
-    private const string AppearancePageName = "Aspeto geral";
+    private const string AppearancePageName = "Aspecto geral";
     private const string FloatingPageName = "Barras flutuantes";
 
     private WindhawkTaskbar? _windhawk;
@@ -158,7 +158,7 @@ internal sealed class SettingsWindow : Window
         }
         else
         {
-            _pages.Add(("Aspeto", false, PanelAppearancePage));
+            _pages.Add(("Aspecto", false, PanelAppearancePage));
             _pages.Add(("Utilização", false, UsagePage));
         }
 
@@ -276,7 +276,7 @@ internal sealed class SettingsWindow : Window
         {
             _caption.Text = "Exemplo · Ilha do Windhawk";
             frame = BarFrame.Resolve(settings, WindhawkTheme.Look(settings, windhawk, dpi), false, RenderScaling);
-            _preview.ApplyStyle(BarStyle.From(settings, island: true));
+            _preview.ApplyStyle(BarStyle.From(settings));
             _preview.Width = _advice.WidthLimit?.PreviewWidth(settings.IslandWidth) ?? settings.IslandWidth;
             _preview.Height = WindhawkTheme.Height(settings, windhawk, 56);
         }
@@ -287,7 +287,7 @@ internal sealed class SettingsWindow : Window
             _caption.Text = floating ? "Exemplo · Barras flutuantes em repouso" :
                 island is null ? "Exemplo · Barras integradas" : "Exemplo · Ilha do Start11";
             frame = BarFrame.Resolve(settings, island, floating, RenderScaling);
-            preview.ApplyStyle(BarStyle.From(settings, onLight: frame.OnLight, start11: frame.FromStart11));
+            preview.ApplyStyle(BarStyle.From(settings, onLight: frame.OnLight, start11: frame.FromStart11, floating: floating));
             _preview.Width = TaskbarLayout.PreferredWidth;
             _preview.Height = TaskbarLayout.PreferredHeight;
         }
@@ -369,7 +369,7 @@ internal sealed class SettingsWindow : Window
     {
         if (Kind == TaskbarKind.Start11)
         {
-            // Off, the bars outside the island use the radius of Aspeto geral. The radius they had is kept for that.
+            // Off, the bars outside the island use the radius of Aspecto geral. The radius they had is kept for that.
             var copy = Toggle(Settings.Radius < 0, on => Change(s => s with { Radius = on ? -1 : _manualRadius }));
             return Page(IslandPreference(),
                 Group("Leitura do Start11"),
@@ -377,13 +377,13 @@ internal sealed class SettingsWindow : Window
                 Note("Sem espaço, o CursorMeter usa a preferência de Barras flutuantes."),
                 Group("Cantos"),
                 Card("Copiar cantos da ilha",
-                    "Quando as barras não estão na ilha (por exemplo, flutuantes), ficam com os cantos e a forma da ilha do Start11. Desligado, usam o raio de Aspeto geral.",
+                    "Quando as barras não estão na ilha (por exemplo, flutuantes), ficam com os cantos e a forma da ilha do Start11. Desligado, usam o raio de Aspecto geral.",
                     copy),
                 MarginsShortcut(),
-                Note("O tamanho do texto está em Aspeto geral e as cores em Cores."));
+                Note("O texto e as barras estão em Aspecto geral e as cores em Cores."));
         }
         if (_windhawk is not { } windhawk)
-            return Page(Reading("não foi possível ler o mod Adaptive Taskbar Island. Confirma se está ativo no Windhawk.", true));
+            return Page(Reading("não foi possível ler o mod Adaptive Taskbar Island. Confirma se está activo no Windhawk.", true));
         var island = new List<Control>();
 
         string reserve = windhawk.DefaultReserveUsed ? "predefinida" : "Windhawk";
@@ -442,14 +442,7 @@ internal sealed class SettingsWindow : Window
             Reading(status, windhawk.DefaultReserveUsed || windhawk.DefaultGapUsed),
         };
         cards.AddRange(island);
-        cards.Add(Group("Texto e barras"));
-        cards.Add(Card("Tamanho do texto", "Só na ilha do Windhawk.",
-            Slide(8, 18, Settings.IslandTextSize, "{0} px", value => Change(s => s with { IslandTextSize = value }))));
-        cards.Add(Card("Cor do texto", "Repor usa a cor do texto geral.",
-            ColorField(s => s.IslandTextColor, (s, c) => s with { IslandTextColor = c },
-                () => BarStyle.ColorOf(Settings.TextColor) ?? Palette.Text.Color)));
-        cards.Add(Card("Espessura das barras", "Altura das barras de progresso.",
-            Slide(2, 14, Settings.IslandBarThickness, "{0} px", value => Change(s => s with { IslandBarThickness = value }))));
+        cards.Add(Note("O texto, a espessura das barras e as margens internas estão em Aspecto geral."));
         cards.Add(MarginsShortcut());
         cards.Add(ResetButton("Repor a ilha", () => Change(s => s with
         {
@@ -460,9 +453,6 @@ internal sealed class SettingsWindow : Window
             IslandRadius = -1,
             IslandBackground = null,
             IslandOpacity = -1,
-            IslandTextSize = AppSettings.DefaultIslandTextSize,
-            IslandTextColor = null,
-            IslandBarThickness = AppSettings.DefaultIslandBarThickness,
         })));
         return Page(cards.ToArray());
     }
@@ -530,7 +520,9 @@ internal sealed class SettingsWindow : Window
         });
         radius.IsEnabled = !start11 || Settings.Radius >= 0;
 
-        var scale = Slide(80, 110, Settings.TextScale, "{0}%", value => Change(s => s with { TextScale = value }));
+        var scale = Slide(AppSettings.MinTextScale, AppSettings.MaxTextScale, Settings.TextScale, "{0}%",
+            value => Change(s => s with { TextScale = value }));
+        var thickness = Slide(2, 14, Settings.BarThickness, "{0} px", value => Change(s => s with { BarThickness = value }));
 
         var outlineCard = Card("Contorno", "Linha à volta da caixa. A cor escolhe-se em Cores.", outline);
         void UpdateTheme()
@@ -544,9 +536,8 @@ internal sealed class SettingsWindow : Window
 
         string note = kind switch
         {
-            TaskbarKind.Start11 when StartIslands && Settings.UseIsland => "Aspeto das barras fora da ilha. O que é só da ilha está em Estilo ilha. O tamanho do texto aplica-se também à ilha.",
-            _ when _windhawk is not null => "Aspeto das barras fora da ilha. O que é só da ilha do Windhawk está em Estilo ilha.",
-            _ => "Aspeto das barras integradas, flutuantes e dos indicadores circulares.",
+            _ when IslandActive => "Aspecto geral das barras, na ilha e fora dela. O que é só da ilha está em Estilo ilha.",
+            _ => "Aspecto das barras integradas, flutuantes e dos indicadores circulares.",
         };
         string themeText = start11
             ? "Automático usa uma caixa escura ou o estilo da ilha ao flutuar. Seguir o Start11 deixa o fundo e o contorno a cargo do Start11."
@@ -557,24 +548,34 @@ internal sealed class SettingsWindow : Window
         else
             corners.Add(Card("Raio dos cantos", "Em pixels, na caixa atrás das barras. Zero são cantos retos.", radius));
 
+        var background = new List<Control> { Group("Fundo e cantos") };
+        if (IslandActive)
+            background.Add(Note("Com o estilo ilha activado, o fundo e os cantos só se aplicam quando a aplicação passa ao modo flutuante."));
+        background.Add(Card("Tema", themeText, theme));
+        background.Add(opacityCard);
+        background.Add(outlineCard);
+        background.AddRange(corners);
+
         return Page(
             [
                 Note(note),
-                Group("Fundo e cantos"),
-                Card("Tema", themeText, theme),
-                opacityCard,
-                outlineCard,
-                .. corners,
-                Group("Texto"),
+                .. background,
+                Group("Texto e barras"),
                 Card("Tamanho do texto", "Em relação ao tamanho normal.", scale),
+                ColorCard("Cor do texto", "Os nomes dos grupos e as percentagens. Repor usa a cor original.",
+                    s => s.TextColor, (s, c) => s with { TextColor = c }, Palette.Text),
+                Card("Espessura das barras", "Altura das barras de progresso.", thickness),
                 PaddingGroup(),
             ]);
     }
 
-    /// <summary>The margins are one setting for every box, so they live in Aspeto geral. The island page points there.</summary>
+    /// <summary>The island style is on and the taskbar has one, so the bars are only a box while they float.</summary>
+    private bool IslandActive => Settings.UseIsland && (StartIslands || _advice.Recommended);
+
+    /// <summary>The margins are one setting for every box, so they live in Aspecto geral. The island page points there.</summary>
     private Control MarginsShortcut()
     {
-        var open = new Button { Content = "Abrir em Aspeto geral" };
+        var open = new Button { Content = "Abrir em Aspecto geral" };
         open.Click += (_, _) =>
         {
             int index = _pages.FindIndex(page => page.Name == AppearancePageName);
@@ -641,7 +642,8 @@ internal sealed class SettingsWindow : Window
     /// <summary>Where there are no bars of ours to preview: how the GNOME Shell extension draws them in the taskbar.</summary>
     private Control PanelAppearancePage()
     {
-        var scale = Slide(80, 110, Settings.TextScale, "{0}%", value => Change(s => s with { TextScale = value }));
+        var scale = Slide(AppSettings.MinTextScale, AppSettings.MaxTextScale, Settings.TextScale, "{0}%",
+            value => Change(s => s with { TextScale = value }));
         var spacing = Slide(0, 16, Settings.BarSpacing, "{0} px", value => Change(s => s with { BarSpacing = value }));
 
         return Page(
@@ -655,13 +657,12 @@ internal sealed class SettingsWindow : Window
     {
         bool follows = Kind == TaskbarKind.Start11 && Settings.Theme == BarTheme.Start11;
         var border = ColorCard("Contorno", follows ? "O Start11 controla o contorno." :
-            Settings.Outline ? "Aplica-se fora da ilha, quando há contorno próprio." : "Ativa o contorno em Aspeto geral.",
+            Settings.Outline ? "Aplica-se fora da ilha, quando há contorno próprio." : "Activa o contorno em Aspecto geral.",
             s => s.OutlineColor, (s, c) => s with { OutlineColor = c }, Palette.Border);
         border.IsEnabled = Settings.Outline && !follows;
         return Page(
-            Note("Seleciona uma amostra ou escreve uma cor em #RRGGBB. Repor recupera a cor original."),
+            Note("Selecciona uma amostra ou escreve uma cor em #RRGGBB. Repor recupera a cor original."),
             Group("Texto"),
-            ColorCard("Texto", "Os nomes dos grupos e as percentagens.", s => s.TextColor, (s, c) => s with { TextColor = c }, Palette.Text),
             ColorCard("Texto secundário", "As mensagens de estado, como \"A ler…\" ou \"Abre o Cursor\".", s => s.MutedColor, (s, c) => s with { MutedColor = c }, Palette.Muted),
             Group("Barras e alertas"),
             ColorCard("Cursor Models", "A barra do pool Cursor.", s => s.CursorColor, (s, c) => s with { CursorColor = c }, Palette.CursorPool),
@@ -672,9 +673,8 @@ internal sealed class SettingsWindow : Window
             border,
             ResetButton("Repor as cores", () => Change(s => s with
             {
-                TextColor = null, MutedColor = null, CursorColor = null, OtherColor = null,
+                MutedColor = null, CursorColor = null, OtherColor = null,
                 WarnColor = null, HotColor = null, OutlineColor = null,
-                IslandTextColor = _windhawk is null ? s.IslandTextColor : null,
             })));
     }
 
@@ -687,9 +687,9 @@ internal sealed class SettingsWindow : Window
 
         var cards = new List<Control>
         {
-            Card("Atualizar a utilização", "Com que frequência a app lê a quota ao Cursor. Também podes atualizar a partir do menu.", refresh),
+            Card("Actualizar a utilização", "Com que frequência a app lê a quota ao Cursor. Também podes actualizar a partir do menu.", refresh),
             // ExtraSpend: the ceiling that colours the minute graph. The graph replaces the summary, it is not inside it.
-            Card("Teto do consumo extra", "Em dólares. O gráfico do último minuto abre por cima das barras, em vez do resumo, e passa a aviso e a crítico à medida que o gasto extra de hoje se aproxima deste valor. Zero deixa o gráfico na cor normal.",
+            Card("Tecto do consumo extra", "Em dólares. O gráfico do último minuto abre por cima das barras, em vez do resumo, e passa a aviso e a crítico à medida que o gasto extra de hoje se aproxima deste valor. Zero deixa o gráfico na cor normal.",
                 Number(0, 500, Settings.ExtraCeiling, value => Change(s => s with { ExtraCeiling = value }))),
             Card("Tempo com o gráfico aberto", "Em minutos. Quando um consumo abre o gráfico sozinho, ele fica aberto este tempo depois do último consumo e fecha. Se abrires o gráfico no menu ou no resumo, fica aberto até o fechares.",
                 Number(1, 60, Settings.ExtraKeepMinutes, value => Change(s => s with { ExtraKeepMinutes = value }))), // ExtraSpend
@@ -768,7 +768,57 @@ internal sealed class SettingsWindow : Window
         cards.Add(glide);
         if (position is not null)
             cards.Add(position);
+        cards.Add(FloatingLookGroup());
         return cards.ToArray();
+    }
+
+    /// <summary>
+    /// Floating bars use the text and bars of Aspecto geral. A switch gives them their own, and only then does the
+    /// group with the three settings show. Switching on starts from what the general ones are, so nothing jumps.
+    /// </summary>
+    private Control FloatingLookGroup()
+    {
+        var scale = Slide(AppSettings.MinTextScale, AppSettings.MaxTextScale, Settings.FloatingTextScale, "{0}%",
+            value => Change(s => s with { FloatingTextScale = value }));
+        var thickness = Slide(2, 14, Settings.FloatingBarThickness, "{0} px",
+            value => Change(s => s with { FloatingBarThickness = value }));
+
+        var group = new StackPanel { Spacing = 6, IsVisible = Settings.FloatingCustom };
+        group.Children.Add(Group("Texto e barras flutuantes"));
+        group.Children.Add(Card("Tamanho do texto", "Em relação ao tamanho normal, só nas barras flutuantes.", scale));
+        group.Children.Add(Card("Cor do texto", "Repor usa a cor do texto de Aspecto geral.",
+            ColorField(s => s.FloatingTextColor, (s, c) => s with { FloatingTextColor = c },
+                () => BarStyle.ColorOf(Settings.TextColor) ?? Palette.Text.Color)));
+        group.Children.Add(Card("Espessura das barras", "Altura das barras de progresso, só nas barras flutuantes.", thickness));
+
+        var custom = Toggle(Settings.FloatingCustom, on =>
+        {
+            if (on)
+            {
+                var general = Settings;
+                Change(s => s with
+                {
+                    FloatingCustom = true,
+                    FloatingTextScale = general.TextScale,
+                    FloatingTextColor = null,
+                    FloatingBarThickness = general.BarThickness,
+                });
+                ((Slider)scale.Children[0]).Value = general.TextScale;
+                ((Slider)thickness.Children[0]).Value = general.BarThickness;
+            }
+            else
+            {
+                Change(s => s with { FloatingCustom = false });
+            }
+
+            group.IsVisible = on;
+        });
+
+        var panel = new StackPanel { Spacing = 6 };
+        panel.Children.Add(Card("Personalizar texto, cor e espessura",
+            "Dá às barras flutuantes um aspecto diferente do de Aspecto geral. Desligado, usam o mesmo.", custom));
+        panel.Children.Add(group);
+        return panel;
     }
 
     /// <summary>Which taskbar this is. The other sections follow it, so the choice is the first thing in the panel.</summary>
@@ -797,7 +847,7 @@ internal sealed class SettingsWindow : Window
             Card(
                 "Modo",
                 Settings.Taskbar is null
-                    ? "Ainda não escolheste: está selecionada a que a app encontrou instalada."
+                    ? "Ainda não escolheste: está seleccionada a que a app encontrou instalada."
                     : "Escolhe a barra de tarefas que usas.",
                 taskbar),
             kind == TaskbarKind.Windows ? Note(_advice.Detail) : IslandPreference(),

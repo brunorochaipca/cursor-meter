@@ -118,7 +118,7 @@ internal sealed class MeterController : IDisposable
         // GNOME's AppIndicator extension opens the menu on a single left click and only activates on a double click.
         if (OperatingSystem.IsLinux())
             menu.Add(new("Mostrar resumo", ToggleFlyout));
-        menu.Add(new("Atualizar", () => _ = RefreshAsync()));
+        menu.Add(new("Actualizar", () => _ = RefreshAsync()));
         menu.Add(new("Painel do Cursor", OpenDashboard));
         menu.Add(new("Consumo extra", () => _extra.Show())); // ExtraSpend
         menu.Add(new("Definições…", ShowSettings));
