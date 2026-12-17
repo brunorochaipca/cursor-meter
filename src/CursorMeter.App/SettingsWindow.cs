@@ -291,7 +291,7 @@ internal sealed class SettingsWindow : Window
             _caption.Text = floating ? "Exemplo · Barras flutuantes em repouso" :
                 island is null ? "Exemplo · Barras integradas" : "Exemplo · Ilha do Start11";
             frame = BarFrame.Resolve(settings, island, floating, RenderScaling);
-            preview.ApplyStyle(BarStyle.From(settings));
+            preview.ApplyStyle(BarStyle.From(settings, onLight: frame.OnLight));
             _preview.Width = TaskbarLayout.PreferredWidth;
             _preview.Height = TaskbarLayout.PreferredHeight;
         }

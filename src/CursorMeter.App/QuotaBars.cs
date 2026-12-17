@@ -215,7 +215,7 @@ internal sealed class QuotaBars : Control
 
         var center = new Point(width / 2, top + labelText.Height + gap + (diameter / 2));
         var radius = (diameter - stroke) / 2;
-        context.DrawEllipse(null, new Pen(Palette.Track, stroke), center, radius, radius);
+        context.DrawEllipse(null, new Pen(_style.Track, stroke), center, radius, radius);
 
         var share = QuotaText.BarFill(ShownPercent(used, shownUsed));
         if (share >= 0.999)
@@ -293,7 +293,7 @@ internal sealed class QuotaBars : Control
         double thickness = _style.BarThickness;
         var barWidth = Math.Max(24, width - barX - right - 40);
         var barY = y + Math.Max(2, (rowHeight - thickness) / 2);
-        context.FillRectangle(Palette.Track, new Rect(barX, barY, barWidth, thickness));
+        context.FillRectangle(_style.Track, new Rect(barX, barY, barWidth, thickness));
         var filled = barWidth * QuotaText.BarFill(ShownPercent(used, shownUsed));
         if (filled > 0)
             context.FillRectangle(fill, new Rect(barX, barY, Math.Min(barWidth, filled), thickness));

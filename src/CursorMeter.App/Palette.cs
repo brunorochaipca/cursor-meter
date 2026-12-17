@@ -15,5 +15,14 @@ internal static class Palette
     public static readonly IImmutableSolidColorBrush Warn = Brush(224, 177, 90);
     public static readonly IImmutableSolidColorBrush Hot = Brush(224, 106, 92);
 
+    // The same roles on a light island, which Start11 gives the bars when Windows uses the light theme.
+    public static readonly IImmutableSolidColorBrush LightText = Brush(27, 27, 27);
+    public static readonly IImmutableSolidColorBrush LightMuted = Brush(96, 96, 96);
+    public static readonly IImmutableSolidColorBrush LightTrack = new ImmutableSolidColorBrush(Color.FromArgb(48, 0, 0, 0));
+    public static readonly IImmutableSolidColorBrush LightCursorPool = Brush(24, 128, 78);
+    public static readonly IImmutableSolidColorBrush LightOtherPool = Brush(168, 104, 0);
+    public static readonly IImmutableSolidColorBrush LightWarn = Brush(168, 104, 0);
+    public static readonly IImmutableSolidColorBrush LightHot = Brush(196, 43, 28);
+
     private static ImmutableSolidColorBrush Brush(byte r, byte g, byte b) => new(Color.FromRgb(r, g, b));
 }

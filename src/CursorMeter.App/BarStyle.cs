@@ -16,6 +16,9 @@ internal sealed class BarStyle
     public required IBrush OtherPool { get; init; }
     public required IBrush Warn { get; init; }
     public required IBrush Hot { get; init; }
+    /// <summary>The empty part of the progress bars and rings.</summary>
+    public IBrush Track { get; init; } = Palette.Track;
+
     public double TextSize { get; init; } = BaseTextSize;
     public double WarnAt { get; init; } = AppSettings.DefaultWarnAt;
     public double HotAt { get; init; } = AppSettings.DefaultHotAt;
@@ -34,14 +37,15 @@ internal sealed class BarStyle
     /// The style of the bars. <paramref name="island"/> is set while they are the island of a Windhawk
     /// taskbar: then the Taskbar Island settings decide the text, the padding and the bars.
     /// </summary>
-    public static BarStyle From(AppSettings settings, bool island = false) => new()
+    public static BarStyle From(AppSettings settings, bool island = false, bool onLight = false) => new()
     {
-        Text = Pick(island ? settings.IslandTextColor ?? settings.TextColor : settings.TextColor, Palette.Text),
-        Muted = Pick(settings.MutedColor, Palette.Muted),
-        CursorPool = Pick(settings.CursorColor, Palette.CursorPool),
-        OtherPool = Pick(settings.OtherColor, Palette.OtherPool),
-        Warn = Pick(settings.WarnColor, Palette.Warn),
-        Hot = Pick(settings.HotColor, Palette.Hot),
+        Text = Pick(island ? settings.IslandTextColor ?? settings.TextColor : settings.TextColor, onLight ? Palette.LightText : Palette.Text),
+        Muted = Pick(settings.MutedColor, onLight ? Palette.LightMuted : Palette.Muted),
+        CursorPool = Pick(settings.CursorColor, onLight ? Palette.LightCursorPool : Palette.CursorPool),
+        OtherPool = Pick(settings.OtherColor, onLight ? Palette.LightOtherPool : Palette.OtherPool),
+        Warn = Pick(settings.WarnColor, onLight ? Palette.LightWarn : Palette.Warn),
+        Hot = Pick(settings.HotColor, onLight ? Palette.LightHot : Palette.Hot),
+        Track = onLight ? Palette.LightTrack : Palette.Track,
         TextSize = island ? settings.IslandTextSize : BaseTextSize * settings.TextScale / 100d,
         Padding = island ? settings.IslandPadding : AppSettings.DefaultIslandPadding,
         BarThickness = island ? settings.IslandBarThickness : AppSettings.DefaultIslandBarThickness,

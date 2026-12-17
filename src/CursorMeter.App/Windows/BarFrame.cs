@@ -25,6 +25,9 @@ internal sealed record BarFrame(
 {
     public IBrush FillBrush => new ImmutableSolidColorBrush(Fill);
 
+    /// <summary>The box is light and mostly opaque, so the bars need dark text and colours to stay readable.</summary>
+    public bool OnLight => Fill.A >= 128 && ((0.2126 * Fill.R) + (0.7152 * Fill.G) + (0.0722 * Fill.B)) / 255 > 0.6;
+
     public IPen? OutlinePen => Outline is not { } color ? null
         : new Pen(Glass ? GlassBrush(color, GlassStrength) : new ImmutableSolidColorBrush(color), OutlineWidth);
 
@@ -39,15 +42,17 @@ internal sealed record BarFrame(
             (byte)Math.Clamp(Math.Round(alpha * gain * 255), 0, 255),
             Mix(color.R, toward.R, amount), Mix(color.G, toward.G, amount), Mix(color.B, toward.B, amount));
 
+        // Start11 lights the top of the island and shades the bottom. At its default 100% the edge is
+        // discreet; 200% turns it into a bright white rim over a dark shadow.
         return new LinearGradientBrush
         {
             StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-            EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
             GradientStops =
             {
-                new GradientStop(Tint(Colors.White, 0.55, 0.85), 0),
-                new GradientStop(Tint(Colors.Gray, 0, 0.25), 0.5),
-                new GradientStop(Tint(Colors.Black, 0.55, 0.6), 1),
+                new GradientStop(Tint(Colors.White, 0.85, 0.6), 0),
+                new GradientStop(Tint(Colors.Gray, 0, 0.12), 0.5),
+                new GradientStop(Tint(Colors.Black, 0.7, 0.4), 1),
             },
         };
     }

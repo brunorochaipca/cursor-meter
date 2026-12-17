@@ -21,6 +21,7 @@ internal sealed class WidgetWindow : Window
     private NativeMethods.Point _dragCursor;
     private NativeMethods.Rect _dragWindow;
     private IslandLook? _island;
+    private bool _onLight;
     private bool _floating;
     private BarFrame? _frame;
     private AppSettings _settings = SettingsStore.Current;
@@ -134,7 +135,7 @@ internal sealed class WidgetWindow : Window
     }
 
     /// <summary>The island of a Windhawk taskbar takes its text, padding and bars from the Taskbar Island settings.</summary>
-    private void ApplyStyle() => _bars.ApplyStyle(BarStyle.From(_settings, _island?.Windhawk == true));
+    private void ApplyStyle() => _bars.ApplyStyle(BarStyle.From(_settings, _island?.Windhawk == true, _onLight));
 
     private void OnSettingsChanged(object? sender, EventArgs e) => Dispatcher.UIThread.Post(() =>
     {
@@ -156,6 +157,12 @@ internal sealed class WidgetWindow : Window
         // the antialiased corners and the outer half of the outline blend with whatever is behind,
         // as Start11 draws them. Its outline is centred on the island's outermost row of pixels.
         _frame = frame;
+        if (frame.OnLight != _onLight)
+        {
+            _onLight = frame.OnLight;
+            ApplyStyle();
+        }
+
         TransparencyLevelHint = frame.Transparent ? [WindowTransparencyLevel.Transparent] : [];
         Background = frame.Transparent ? Brushes.Transparent : Palette.Background;
         _bars.ShowFrame(frame.FillBrush, frame.OutlinePen, frame.Radius, frame.Margin, frame.Inset);
