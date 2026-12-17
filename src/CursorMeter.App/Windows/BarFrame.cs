@@ -148,7 +148,9 @@ internal sealed record BarFrame(
         double radius = settings.Radius >= 0 ? settings.Radius : (island?.Radius ?? 0) * pixel;
         bool transparent = fill.A < 255 || radius > 0 || margin > 0;
         return new BarFrame(fill, outline, width, radius, margin, inset, transparent, glass, island?.GlassStrength ?? Start11Defaults.DefaultGlassStrength,
-            theme == BarTheme.Start11 && island is { Windhawk: false },
+            // Also on the plain bar of Start11: the text is white or near black, as on its islands, and keeps
+            // its colour when a pool runs hot, because a red text on a red bar could not be read.
+            theme == BarTheme.Start11 && island is not { Windhawk: true },
             theme == BarTheme.Start11 && settings.Radius < 0 ? island?.Shape : null,
             theme == BarTheme.Start11 && island is { ChosenGlass: true },
             PlainOnLight: theme == BarTheme.Start11 && island is null && !floating && plainOnLight);

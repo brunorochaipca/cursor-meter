@@ -46,7 +46,8 @@ internal sealed record IslandLook(Color Fill, Color? Outline, double OutlineWidt
 /// <param name="LightTheme">The Windows taskbar theme is light, which the automatic colours of Start11 follow.</param>
 internal sealed record Start11Style(
     bool? Islands, Color? Background, byte? Alpha, bool? Border, Color? Outline, double? Width,
-    bool? Glass = null, int? GlassStrength = null, bool LightTheme = false, bool BlurOff = false)
+    bool? Glass = null, int? GlassStrength = null, bool LightTheme = false, bool BlurOff = false,
+    Color? Accent = null)
 {
     public IslandLook Look(double radius)
     {
@@ -101,6 +102,10 @@ internal sealed record Start11Style(
     {
         get
         {
+            // The "Realce" scheme of Start11 is the Windows option to show the accent colour on Start and the
+            // taskbar: the automatic colour is then the accent, not the neutral grey of the dark theme.
+            if (Accent is { } accent)
+                return accent;
             var (r, g, b) = Start11Defaults.AutomaticBackground(LightTheme);
             return Color.FromRgb(r, g, b);
         }
@@ -133,6 +138,32 @@ internal static class Start11Theme
         }
     }
 
+    /// <summary>
+    /// The accent colour Windows paints the taskbar with, when "Show accent colour on Start and taskbar" is on.
+    /// It only applies to the dark theme.
+    /// </summary>
+    private static Color? SystemAccent()
+    {
+        if (!OperatingSystem.IsWindows())
+            return null;
+        try
+        {
+            using var personalize = Registry.CurrentUser.OpenSubKey(PersonalizeKey);
+            if (personalize?.GetValue("ColorPrevalence") is not int prevalence || prevalence == 0
+                || personalize.GetValue("SystemUsesLightTheme") is int light && light != 0)
+                return null;
+            using var accent = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent");
+            // The registry holds it as ABGR.
+            if (accent?.GetValue("StartColorMenu") is not int value)
+                return null;
+            return Color.FromRgb((byte)value, (byte)(value >> 8), (byte)(value >> 16));
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return null;
+        }
+    }
+
     public static Start11Style? Read()
     {
         if (!OperatingSystem.IsWindows())
@@ -162,7 +193,8 @@ internal static class Start11Theme
                 Flag("RimLight"),
                 Number("RimLightStrength") is { } strength ? Start11Defaults.GlassStrengthOf(strength) : null,
                 SystemUsesLightTheme(),
-                Flag("TaskbarDisallowBlur") == true);
+                Flag("TaskbarDisallowBlur") == true,
+                SystemAccent());
         }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
