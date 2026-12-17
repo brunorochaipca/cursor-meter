@@ -21,19 +21,35 @@ internal sealed class BarStyle
     public double HotAt { get; init; } = AppSettings.DefaultHotAt;
     public PoolView Pools { get; init; }
     public bool ShowRemaining { get; init; }
+    public int RingThickness { get; init; } = AppSettings.Default.RingThickness;
+    public int RingDiameter { get; init; } = AppSettings.Default.RingDiameter;
 
-    public static BarStyle From(AppSettings settings) => new()
+    /// <summary>Space at the left of the bars, in device-independent pixels. The right side keeps 2 less.</summary>
+    public double Padding { get; init; } = AppSettings.DefaultIslandPadding;
+
+    /// <summary>Thickness of the progress bars, in device-independent pixels.</summary>
+    public double BarThickness { get; init; } = AppSettings.DefaultIslandBarThickness;
+
+    /// <summary>
+    /// The style of the bars. <paramref name="island"/> is set while they are the island of a Windhawk
+    /// taskbar: then the Taskbar Island settings decide the text, the padding and the bars.
+    /// </summary>
+    public static BarStyle From(AppSettings settings, bool island = false) => new()
     {
-        Text = Pick(settings.TextColor, Palette.Text),
+        Text = Pick(island ? settings.IslandTextColor ?? settings.TextColor : settings.TextColor, Palette.Text),
         Muted = Pick(settings.MutedColor, Palette.Muted),
         CursorPool = Pick(settings.CursorColor, Palette.CursorPool),
         OtherPool = Pick(settings.OtherColor, Palette.OtherPool),
         Warn = Pick(settings.WarnColor, Palette.Warn),
         Hot = Pick(settings.HotColor, Palette.Hot),
-        TextSize = BaseTextSize * settings.TextScale / 100d,
+        TextSize = island ? settings.IslandTextSize : BaseTextSize * settings.TextScale / 100d,
+        Padding = island ? settings.IslandPadding : AppSettings.DefaultIslandPadding,
+        BarThickness = island ? settings.IslandBarThickness : AppSettings.DefaultIslandBarThickness,
         WarnAt = settings.WarnAt,
         HotAt = settings.HotAt,
         Pools = settings.Pools,
+        RingThickness = settings.RingThickness,
+        RingDiameter = settings.RingDiameter,
         ShowRemaining = settings.ShowRemaining,
     };
 

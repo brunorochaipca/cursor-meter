@@ -37,6 +37,10 @@ Com o **Start11 v1 ou v2**, depois de abrir e fechar o menu Iniciar ou a Vista d
 
 A permissão pede-se uma vez, ao instalar, e fica numa Tarefa Agendada. Se o UIAccess não ficar ativo, a app continua sem ele. Detalhe em [modo administrador experimental](docs/mainland.md).
 
+## Windhawk
+
+Na primeira utilização, escolhe **Windows**, **Start11** ou **Windhawk**. Se a barra horizontal tiver espaço para uma ilha do Start11 v3 ou do Windhawk, o CursorMeter recomenda o **Estilo ilha**. Na vertical, usa automaticamente **Indicadores circulares**. Podes ajustar cada apresentação nas **Definições**. Ver [Windhawk: a ilha da esquerda](docs/windows.md#windhawk-a-ilha-da-esquerda).
+
 ## Privacidade
 
 Lê a sessão que o próprio Cursor gravou ao iniciares sessão, em `%APPDATA%\Cursor\User\globalStorage\state.vscdb`. Se essa sessão expirar, usa a sessão de cursor.com que estiver no Firefox. Não envia nada para além do pedido de uso ao próprio Cursor.

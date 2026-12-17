@@ -45,6 +45,7 @@ internal sealed class TaskbarEmbedder : IDisposable
     private bool _placeQueued;
     private bool _lifted;
     private bool _onIsland;
+    private bool _windhawk;
     private bool _floating;
     private bool _holeOpen;
     private bool _regionOwnedElsewhere;
@@ -84,7 +85,26 @@ internal sealed class TaskbarEmbedder : IDisposable
         _glideTimer.Tick += (_, _) => OnGlideTick();
         FloatingSettings.Changed += OnFloatingSettingsChanged;
         SettingsStore.Changed += OnSettingsChanged;
+        // A new resolution or zoom, and the computer waking up, move the taskbar without a window event
+        // the hook above is sure to see. The bars' window gets them as messages; the checks on the
+        // timers stay as the last resort.
+        _widget.EnvironmentChanged += OnEnvironmentChanged;
         WatchTaskbar();
+    }
+
+    private void OnEnvironmentChanged(object? sender, EventArgs e) => Dispatcher.UIThread.Post(Resettle);
+
+    /// <summary>Places the bars now and again a few times, as Explorer takes a moment to lay the taskbar out.</summary>
+    private void Resettle()
+    {
+        if (!_widget.IsAlive)
+            return;
+        WindhawkTheme.Refresh();
+        WatchTaskbar();
+        Place();
+        _settleRemaining = 10;
+        _settleTimer.Stop();
+        _settleTimer.Start();
     }
 
     private void OnFloatingSettingsChanged(object? sender, EventArgs e) =>
@@ -96,7 +116,13 @@ internal sealed class TaskbarEmbedder : IDisposable
         });
 
     private void OnSettingsChanged(object? sender, EventArgs e) =>
-        Dispatcher.UIThread.Post(OnFullscreenTick);
+        Dispatcher.UIThread.Post(() =>
+        {
+            OnFullscreenTick();
+            // The taskbar the user chose and the Taskbar Island settings change where and how the bars sit.
+            if (_widget.IsAlive && !_widget.IsDragging)
+                Place();
+        });
 
     /// <summary>
     /// True while a full-screen application is in front and the user wants the bars out of its way.
@@ -211,10 +237,18 @@ internal sealed class TaskbarEmbedder : IDisposable
         _widget.Vertical = TaskbarLayout.IsVertical(edge);
         var (width, height) = TaskbarLayout.FitSize(taskbarPx, edge, dpi);
         // The cut this app makes in the taskbar for Start looks like islands too, so it is not read.
+        // The islands are Start11's: with another taskbar chosen there is no region to read.
+        var kind = SettingsStore.Current.Taskbar;
         NoRoom? noRoom = null;
-        var island = overlay && !_holeOpen
+        bool useIsland = overlay && SettingsStore.Current.UseIsland;
+        var island = useIsland && !_holeOpen && kind is null or TaskbarKind.Start11
             ? FindIsland(taskbar, taskbarPx, edge, dpi, _floating ? TaskbarLayout.Scale(FloatHysteresis, dpi) : 0, out noRoom)
             : null;
+        PxRect windhawkSlot = default;
+        var windhawkLook = useIsland && kind == TaskbarKind.Windhawk
+            ? WindhawkIslandLook(taskbarPx, edge, dpi, out windhawkSlot)
+            : null;
+        _windhawk = windhawkLook is not null;
         _onIsland = island is not null;
         if (noRoom is not null)
         {
@@ -224,7 +258,7 @@ internal sealed class TaskbarEmbedder : IDisposable
 
         _floating = false;
         _widget.Floating = false;
-        _widget.ShowIsland(island?.Look);
+        _widget.ShowIsland(island?.Look ?? windhawkLook);
         if (island is { } onIsland)
         {
             ReleaseHole(taskbar);
@@ -234,8 +268,17 @@ internal sealed class TaskbarEmbedder : IDisposable
             return;
         }
 
-        int keepClear = KeepClearAlong(taskbar, taskbarPx, trayPx, edge);
-        var screenSlot = TaskbarLayout.Place(taskbarPx, trayPx, edge, _delta, width, height, keepClear);
+        string label = windhawkLook is null ? "no island" : "Windhawk island";
+        PxRect screenSlot;
+        if (windhawkLook is not null)
+        {
+            screenSlot = windhawkSlot;
+        }
+        else
+        {
+            int keepClear = KeepClearAlong(taskbar, taskbarPx, trayPx, edge);
+            screenSlot = TaskbarLayout.Place(taskbarPx, trayPx, edge, _delta, width, height, keepClear);
+        }
         if (screenSlot.IsEmpty)
         {
             Mode("no room on the taskbar, bars hidden");
@@ -258,7 +301,7 @@ internal sealed class TaskbarEmbedder : IDisposable
                 }
                 else if (!_regionOwnedElsewhere && HoldInsideTaskbar(taskbar, taskbarPx, screenSlot))
                 {
-                    Mode($"overlay through the taskbar, no island, slot {Describe(screenSlot)}, dpi {dpi}");
+                    Mode($"overlay through the taskbar, {label}, slot {Describe(screenSlot)}, dpi {dpi}");
                     DockOver(screenSlot, lifted: false);
                     ArmLiftWatch(true);
                 }
@@ -277,7 +320,7 @@ internal sealed class TaskbarEmbedder : IDisposable
                 {
                     ReleaseHole(taskbar);
                     var slot = TaskbarLayout.Beside(taskbarPx, screenSlot, edge, monitor);
-                    Mode($"overlay beside the taskbar, no island, slot {Describe(slot)}, dpi {dpi}");
+                    Mode($"overlay beside the taskbar, {label}, slot {Describe(slot)}, dpi {dpi}");
                     DockOver(slot, lifted: true);
                 }
             }
@@ -285,7 +328,7 @@ internal sealed class TaskbarEmbedder : IDisposable
             {
                 ReleaseHole(taskbar);
                 _cutGuard.Reset();
-                Mode($"overlay on the taskbar, no island, slot {Describe(screenSlot)}, dpi {dpi}");
+                Mode($"overlay on the taskbar, {label}, slot {Describe(screenSlot)}, dpi {dpi}");
                 DockOver(screenSlot, lifted: false);
             }
         }
@@ -369,6 +412,7 @@ internal sealed class TaskbarEmbedder : IDisposable
         var edge = taskbarPx.IsEmpty ? _lastEdge : TaskbarLayout.DetectEdge(taskbarPx, monitor);
         _widget.Vertical = TaskbarLayout.IsVertical(edge);
         _onIsland = false;
+        _windhawk = false;
         _floating = true;
         _widget.Floating = true;
         _widget.ShowIsland(null);
@@ -510,7 +554,8 @@ internal sealed class TaskbarEmbedder : IDisposable
             return;
         }
 
-        if (_onIsland)
+        // The Windhawk island has its place in the taskbar, set by the Taskbar Island settings.
+        if (_onIsland || _windhawk)
             return;
 
         var taskbar = NativeMethods.FindWindow("Shell_TrayWnd", null);
@@ -541,6 +586,7 @@ internal sealed class TaskbarEmbedder : IDisposable
     {
         FloatingSettings.Changed -= OnFloatingSettingsChanged;
         SettingsStore.Changed -= OnSettingsChanged;
+        _widget.EnvironmentChanged -= OnEnvironmentChanged;
         ReleaseHole(NativeMethods.FindWindow("Shell_TrayWnd", null));
         _settleTimer.Stop();
         _orderTimer.Stop();
@@ -1108,6 +1154,7 @@ internal sealed class TaskbarEmbedder : IDisposable
         ReleaseHole(NativeMethods.FindWindow("Shell_TrayWnd", null));
         Mode("no taskbar found, floating in the screen corner");
         _onIsland = false;
+        _windhawk = false;
         _floating = false;
         _widget.Vertical = false;
         _widget.Floating = false;
@@ -1129,7 +1176,9 @@ internal sealed class TaskbarEmbedder : IDisposable
         ShowSlot(new PxRect(left, top, left + width, top + height), topmost: true);
     }
 
-    private int DpiOf(IntPtr window)
+    private int DpiOf(IntPtr window) => TaskbarDpi(window, _widget.RenderScaling);
+
+    private static int TaskbarDpi(IntPtr window, double fallbackScale)
     {
         try
         {
@@ -1142,7 +1191,7 @@ internal sealed class TaskbarEmbedder : IDisposable
             // GetDpiForWindow arrived in Windows 10 1607. Fall back to the window scale.
         }
 
-        var scaled = (int)Math.Round(96 * _widget.RenderScaling);
+        var scaled = (int)Math.Round(96 * fallbackScale);
         return scaled >= 96 ? scaled : 96;
     }
 
@@ -1230,6 +1279,36 @@ internal sealed class TaskbarEmbedder : IDisposable
 
     private static PxRect ToPx(NativeMethods.Rect rect) => new(rect.Left, rect.Top, rect.Right, rect.Bottom);
 
+    // Probe the same slots as placement, independently of the user's current island preference.
+    internal static IslandAdvice CheckIsland(TaskbarKind kind)
+    {
+        if (!OperatingSystem.IsWindows())
+            return default;
+        var taskbar = NativeMethods.FindWindow("Shell_TrayWnd", null);
+        if (taskbar == IntPtr.Zero || !NativeMethods.GetWindowRect(taskbar, out var rect))
+            return new(false, "Não foi possível detetar a barra de tarefas.");
+        var bounds = ToPx(rect);
+        var edge = TaskbarLayout.DetectEdge(bounds, MonitorOf(taskbar, rect));
+        if (TaskbarLayout.IsVertical(edge))
+            return new(false, "Na vertical, o CursorMeter usa indicadores circulares.", Vertical: true);
+        if (kind == TaskbarKind.Windows || !DrawOverTaskbar(taskbar))
+            return new(false, "A barra de tarefas usa barras integradas.");
+        int dpi = TaskbarDpi(taskbar, 1);
+        if (kind == TaskbarKind.Windhawk)
+        {
+            if (WindhawkTheme.Current() is null)
+                return new(false, "Ativa o mod Adaptive Taskbar Island no Windhawk para usar a ilha.");
+            return WindhawkIslandLook(bounds, edge, dpi, out _) is null
+                ? new(false, $"Reserva pelo menos {WindhawkIsland.MinWidthPx} px livres após as margens ou reduz a margem esquerda em Estilo ilha.")
+                : new(true, "O Windhawk reservou espaço para a ilha à esquerda.");
+        }
+        if (FindIsland(taskbar, bounds, edge, dpi, 0, out var noRoom) is not null)
+            return new(true, "O CursorMeter pode acompanhar o estilo das ilhas do Start11.");
+        return noRoom is not null
+            ? new(false, "Não há espaço para a ilha neste momento. Com o estilo ilha ligado, as barras podem flutuar.")
+            : new(false, "O estilo ilha requer o Start11 v3 com Taskbar Islands ativo numa barra horizontal.");
+    }
+
     /// <summary>The bounds of every screen, in screen pixels.</summary>
     private static List<PxRect> Monitors()
     {
@@ -1242,6 +1321,33 @@ internal sealed class TaskbarEmbedder : IDisposable
         NativeMethods.EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, collect, IntPtr.Zero);
         GC.KeepAlive(collect);
         return screens;
+    }
+
+    /// <summary>
+    /// The bars as the island on the left of a Windhawk taskbar: the look, and the slot in screen
+    /// pixels in <paramref name="slot"/>. Null when the Adaptive Taskbar Island mod is not on, the
+    /// taskbar is not along the top or bottom, or the left reserve leaves no room. The bars are then
+    /// placed beside the notification area, as on a taskbar that nothing else shapes.
+    /// </summary>
+    private static IslandLook? WindhawkIslandLook(PxRect taskbarPx, BarEdge edge, int dpi, out PxRect slot)
+    {
+        slot = default;
+        if (TaskbarLayout.IsVertical(edge) || WindhawkTheme.Current() is not { } info)
+            return null;
+
+        var settings = SettingsStore.Current;
+        double taskbarDip = taskbarPx.Height * 96d / Math.Max(96, dpi);
+        int Physical(double dip) => (int)Math.Round(dip * Math.Max(96, dpi) / 96d);
+        slot = WindhawkIsland.Slot(
+            taskbarPx,
+            edge,
+            info.LeftReservePx,
+            info.SafetyGapPx,
+            Physical(settings.IslandWidth),
+            Physical(WindhawkTheme.Height(settings, info, taskbarDip)),
+            Physical(settings.IslandMarginLeft),
+            Physical(WindhawkTheme.MarginBottom(settings, info)));
+        return slot.IsEmpty ? null : WindhawkTheme.Look(settings, info, dpi);
     }
 
     /// <summary>An islands taskbar with no room for the bars: how they should look while floating.</summary>

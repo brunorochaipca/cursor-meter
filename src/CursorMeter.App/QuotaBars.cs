@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace CursorMeter.App;
 
@@ -61,6 +63,9 @@ internal sealed class QuotaBars : Control
     public void ShowQuotas(UsageQuotas quotas)
     {
         _quotas = quotas;
+        Glide(0, quotas.CursorModelsPercent);
+        Glide(1, quotas.OtherModelsPercent);
+        StartGlide();
         InvalidateVisual();
     }
 
@@ -89,29 +94,114 @@ internal sealed class QuotaBars : Control
             return;
         }
 
-        var rows = new List<(string Label, string Short, double Percent, IBrush Pool)>(2);
+        var rows = new List<(string Label, string Short, double Percent, IBrush Pool, int Index)>(2);
         if (_style.Pools != PoolView.OtherOnly)
-            rows.Add(("Cursor Models", "Cursor", _quotas.CursorModelsPercent, _style.CursorPool));
+            rows.Add(("Cursor Models", "Cursor", _quotas.CursorModelsPercent, _style.CursorPool, 0));
         if (_style.Pools != PoolView.CursorOnly)
-            rows.Add(("Other Models", "Other", _quotas.OtherModelsPercent, _style.OtherPool));
+            rows.Add(("Other Models", "Other", _quotas.OtherModelsPercent, _style.OtherPool, 1));
         for (int i = 0; i < rows.Count; i++)
         {
+            double shown = _shown[rows[i].Index];
             if (_vertical)
-                DrawRing(context, i, rows.Count, rows[i].Short, rows[i].Percent, rows[i].Pool);
+                DrawRing(context, i, rows.Count, rows[i].Short, rows[i].Percent, rows[i].Pool, shown);
             else
-                DrawRow(context, i, rows.Count, rows[i].Label, rows[i].Percent, rows[i].Pool);
+                DrawRow(context, i, rows.Count, rows[i].Label, rows[i].Short, rows[i].Percent, rows[i].Pool, shown);
         }
+    }
+
+    // ---- smooth values ---------------------------------------------------------------------
+
+    /// <summary>The usage each pool's bar is drawn at. It runs after the real value, so a new reading slides in.</summary>
+    private readonly double[] _shown = [double.NaN, double.NaN];
+
+    private readonly double[] _goal = [double.NaN, double.NaN];
+    private readonly Stopwatch _glideClock = new();
+    private DispatcherTimer? _glideTimer;
+    private long _glideLast;
+
+    /// <summary>Time in which a bar covers about two thirds of the way to a new value.</summary>
+    private const double GlideMs = 140;
+
+    private void Glide(int pool, double value)
+    {
+        _goal[pool] = value;
+        if (double.IsNaN(value))
+        {
+            _shown[pool] = value;
+            return;
+        }
+
+        // The first reading grows from empty. A reading that follows one with no number jumps there.
+        if (double.IsNaN(_shown[pool]))
+            _shown[pool] = 0;
+    }
+
+    private void StartGlide()
+    {
+        if (!Settled())
+        {
+            if (_glideTimer is { IsEnabled: true })
+                return;
+            _glideTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, (_, _) => OnGlideTick());
+            _glideClock.Restart();
+            _glideLast = 0;
+            _glideTimer.Start();
+        }
+    }
+
+    private bool Settled()
+    {
+        for (int i = 0; i < _shown.Length; i++)
+        {
+            if (!double.IsNaN(_goal[i]) && Math.Abs(_goal[i] - _shown[i]) > 0.05)
+                return false;
+        }
+
+        return true;
+    }
+
+    private void OnGlideTick()
+    {
+        long now = _glideClock.ElapsedMilliseconds;
+        double step = 1 - Math.Exp(-Math.Max(1, now - _glideLast) / GlideMs);
+        _glideLast = now;
+        for (int i = 0; i < _shown.Length; i++)
+        {
+            if (double.IsNaN(_goal[i]))
+                continue;
+            double gap = _goal[i] - _shown[i];
+            _shown[i] = Math.Abs(gap) <= 0.05 ? _goal[i] : _shown[i] + (gap * step);
+        }
+
+        InvalidateVisual();
+        if (Settled())
+        {
+            _glideTimer?.Stop();
+            _glideClock.Stop();
+        }
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        _glideTimer?.Stop();
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        StartGlide();
     }
 
     /// <summary>
     /// A pool on a narrow taskbar: its name above a ring that fills with the usage, the percentage
     /// in the middle of the ring.
     /// </summary>
-    private void DrawRing(DrawingContext context, int index, int rows, string label, double used, IBrush poolColor)
+    private void DrawRing(DrawingContext context, int index, int rows, string label, double used, IBrush poolColor, double shownUsed)
     {
         const double pad = 4;
         const double gap = 3;
-        const double stroke = 4;
+        double stroke = _style.RingThickness;
         var width = Bounds.Width;
         var rowHeight = Math.Max(24, (Bounds.Height - 6) / rows);
         var y = 3 + (index * rowHeight);
@@ -119,7 +209,7 @@ internal sealed class QuotaBars : Control
         var percent = _style.ShowRemaining && !double.IsNaN(used) ? Math.Max(0, 100 - used) : used;
 
         var labelText = Text(label, textBrush, Math.Max(1, width - (2 * pad)), TextAlignment.Center);
-        var diameter = Math.Clamp(Math.Min(width - (2 * pad), rowHeight - labelText.Height - gap - pad), 20, 56);
+        var diameter = Math.Clamp(Math.Min(width - (2 * pad), rowHeight - labelText.Height - gap - pad), 20, _style.RingDiameter);
         var top = y + Math.Max(0, (rowHeight - (labelText.Height + gap + diameter)) / 2);
         context.DrawText(labelText, new Point(pad, top));
 
@@ -127,7 +217,7 @@ internal sealed class QuotaBars : Control
         var radius = (diameter - stroke) / 2;
         context.DrawEllipse(null, new Pen(Palette.Track, stroke), center, radius, radius);
 
-        var share = QuotaText.BarFill(percent);
+        var share = QuotaText.BarFill(ShownPercent(used, shownUsed));
         if (share >= 0.999)
         {
             context.DrawEllipse(null, new Pen(fill, stroke), center, radius, radius);
@@ -169,7 +259,14 @@ internal sealed class QuotaBars : Control
         return (fill, tone == QuotaTone.Hot ? fill : _style.Text);
     }
 
-    private void DrawRow(DrawingContext context, int index, int rows, string label, double used, IBrush poolColor)
+    /// <summary>The percentage the bar is drawn at: the value on its way to the real one, or the real one itself.</summary>
+    private double ShownPercent(double used, double shownUsed)
+    {
+        double value = double.IsNaN(used) || double.IsNaN(shownUsed) ? used : shownUsed;
+        return _style.ShowRemaining && !double.IsNaN(value) ? Math.Max(0, 100 - value) : value;
+    }
+
+    private void DrawRow(DrawingContext context, int index, int rows, string label, string shortLabel, double used, IBrush poolColor, double shownUsed)
     {
         var width = Bounds.Width;
         var rowHeight = Math.Max(12, (Bounds.Height - 6) / rows);
@@ -184,19 +281,25 @@ internal sealed class QuotaBars : Control
         var textBrush = tone == QuotaTone.Hot ? fill : _style.Text;
         var percent = _style.ShowRemaining && !double.IsNaN(used) ? Math.Max(0, 100 - used) : used;
 
-        var labelText = Text(label, textBrush, 92, TextAlignment.Left);
-        context.DrawText(labelText, new Point(8, y + ((rowHeight - labelText.Height) / 2)));
+        // A narrow island gives up the long names so the bar keeps some length.
+        bool narrow = width < 190;
+        double labelWidth = narrow ? 46 : 92;
+        double left = _style.Padding;
+        double right = Math.Max(0, _style.Padding - 2);
+        var labelText = Text(narrow ? shortLabel : label, textBrush, labelWidth, TextAlignment.Left);
+        context.DrawText(labelText, new Point(left, y + ((rowHeight - labelText.Height) / 2)));
 
-        const double barX = 102;
-        var barWidth = Math.Max(24, width - barX - 46);
-        var barY = y + Math.Max(2, (rowHeight - 6) / 2);
-        context.FillRectangle(Palette.Track, new Rect(barX, barY, barWidth, 6));
-        var filled = barWidth * QuotaText.BarFill(percent);
+        double barX = left + labelWidth + 2;
+        double thickness = _style.BarThickness;
+        var barWidth = Math.Max(24, width - barX - right - 40);
+        var barY = y + Math.Max(2, (rowHeight - thickness) / 2);
+        context.FillRectangle(Palette.Track, new Rect(barX, barY, barWidth, thickness));
+        var filled = barWidth * QuotaText.BarFill(ShownPercent(used, shownUsed));
         if (filled > 0)
-            context.FillRectangle(fill, new Rect(barX, barY, Math.Min(barWidth, filled), 6));
+            context.FillRectangle(fill, new Rect(barX, barY, Math.Min(barWidth, filled), thickness));
 
         var percentText = Text(QuotaText.Format(percent), textBrush, 38, TextAlignment.Right);
-        context.DrawText(percentText, new Point(width - 44, y + ((rowHeight - percentText.Height) / 2)));
+        context.DrawText(percentText, new Point(width - right - 38, y + ((rowHeight - percentText.Height) / 2)));
     }
     private FormattedText Text(string text, IBrush brush, double maxWidth, TextAlignment alignment, int maxLines = 1, double? size = null)
         => new(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, size ?? _style.TextSize, brush)

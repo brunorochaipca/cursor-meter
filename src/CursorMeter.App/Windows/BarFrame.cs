@@ -38,9 +38,13 @@ internal sealed record BarFrame(
                 island.Fill, island.Outline, island.OutlineWidth, island.Radius * pixel, island.Margin * pixel, pixel / 2, true);
         }
 
-        var theme = settings.Theme == BarTheme.Auto
-            ? (island is null ? BarTheme.Dark : BarTheme.Start11)
+        // Following Start11 means nothing on another taskbar, where the panel does not offer it either.
+        var chosen = settings.Theme == BarTheme.Start11 && settings.Taskbar is TaskbarKind.Windows or TaskbarKind.Windhawk
+            ? BarTheme.Auto
             : settings.Theme;
+        var theme = chosen == BarTheme.Auto
+            ? (island is null ? BarTheme.Dark : BarTheme.Start11)
+            : chosen;
         // Floating bars sit in a window larger than the island, so the outline has room outside it.
         double margin = (island?.Margin ?? 0) * pixel;
         double inset = island is null ? 0.5 : pixel / 2;

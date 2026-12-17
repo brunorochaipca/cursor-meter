@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using CursorMeter.App.Windows;
 
 namespace CursorMeter.App;
@@ -25,10 +26,14 @@ internal sealed class SettingsWindow : Window
     private static readonly IBrush SecondaryText = Solid("#B0ACA0");
 
     private readonly SettingsHooks _hooks;
+    private readonly TextBlock _heading = new() { FontSize = 20, FontWeight = FontWeight.SemiBold, Foreground = TitleText, Margin = new Thickness(0, 0, 0, 14) };
+    private readonly TextBlock _caption = new() { FontSize = 12, Foreground = Brushes.White };
     private readonly bool _bars = OperatingSystem.IsWindows();
-    private readonly ListBox _sections = new() { Width = 190, Background = Brushes.Transparent };
+    private readonly ListBox _sections = new() { Width = 202, Background = Brushes.Transparent };
     private readonly ScrollViewer _page = new() { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
     private readonly Border _previewBox = new() { CornerRadius = new CornerRadius(8), Padding = new Thickness(18, 14), Margin = new Thickness(0, 0, 0, 12) };
+    private readonly Border _verticalTaskbar;
+    private readonly QuotaBars _rings = new() { Vertical = true, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly QuotaBars _preview = new()
     {
         Width = TaskbarLayout.PreferredWidth,
@@ -50,24 +55,12 @@ internal sealed class SettingsWindow : Window
         Background = Solid("#181818");
         FontSize = 13;
 
-        if (_bars)
+        BuildPages(null);
+        _sections.SelectionChanged += (_, _) =>
         {
-            _pages.Add(("Aspeto", true, AppearancePage));
-            _pages.Add(("Cores", true, ColorsPage));
-            _pages.Add(("Utilização e alertas", true, UsagePage));
-            _pages.Add(("Barras flutuantes", true, FloatingPage));
-        }
-        else
-        {
-            _pages.Add(("Aspeto", false, PanelAppearancePage));
-            _pages.Add(("Utilização", false, UsagePage));
-        }
-
-        _pages.Add(("Geral", false, GeneralPage));
-
-        foreach (var (name, _, _) in _pages)
-            _sections.Items.Add(new ListBoxItem { Content = name, Padding = new Thickness(12, 9) });
-        _sections.SelectionChanged += (_, _) => ShowPage();
+            if (!_rebuilding)
+                ShowPage();
+        };
 
         _previewBox.Background = new LinearGradientBrush
         {
@@ -75,16 +68,25 @@ internal sealed class SettingsWindow : Window
             EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
             GradientStops =
             [
-                new GradientStop(Color.Parse("#3B5B8F"), 0),
-                new GradientStop(Color.Parse("#7A4E8C"), 0.55),
-                new GradientStop(Color.Parse("#D98A5B"), 1),
+                new GradientStop(Color.Parse("#203653"), 0),
+                new GradientStop(Color.Parse("#235B62"), 1),
             ],
         };
-        _previewBox.Child = _preview;
+        _previewBox.Child = new StackPanel
+        {
+            Spacing = 6,
+            Children = { _caption, new Viewbox { StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left, Child = _preview } },
+        };
 
-        var right = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), Margin = new Thickness(8, 20, 20, 16) };
-        Grid.SetRow(_previewBox, 0);
-        Grid.SetRow(_page, 1);
+        _verticalTaskbar = VerticalTaskbar(_rings);
+        var right = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto,*"), Margin = new Thickness(8, 20, 20, 16) };
+        Grid.SetColumnSpan(_heading, 2);
+        right.Children.Add(_heading);
+        Grid.SetColumn(_verticalTaskbar, 1);
+        Grid.SetRow(_verticalTaskbar, 2);
+        right.Children.Add(_verticalTaskbar);
+        Grid.SetRow(_previewBox, 1);
+        Grid.SetRow(_page, 2);
         right.Children.Add(_previewBox);
         right.Children.Add(_page);
 
@@ -108,8 +110,71 @@ internal sealed class SettingsWindow : Window
         layout.Children.Add(right);
         Content = layout;
 
-        _sections.SelectedIndex = 0;
+        ShowPage();
         Opened += (_, _) => UpdatePreview();
+        Activated += (_, _) => RefreshTaskbar();
+        SettingsStore.Changed += OnStoreChanged;
+    }
+
+    private const string TaskbarPageName = "Barra de tarefas";
+    private const string IslandPageName = "Estilo ilha";
+    private const string RingPageName = "Indicadores circulares";
+    private const string AppearancePageName = "Aspeto geral";
+    private const string FloatingPageName = "Barras flutuantes";
+
+    private WindhawkTaskbar? _windhawk;
+    private bool _startIslands;
+    private bool _editIsland;
+    private IslandAdvice _advice;
+    private bool _rebuilding;
+
+    /// <summary>
+    /// The taskbar the sections are laid out for: what the user chose, or what the app would suggest
+    /// before they have said. Settings that only make sense with one taskbar sit in a section of their own.
+    /// </summary>
+    private static TaskbarKind Kind => Settings.Taskbar ?? TaskbarSetup.Suggest();
+
+    /// <summary>
+    /// Keep common sections in the same order across taskbars.
+    /// </summary>
+    private void BuildPages(string? select)
+    {
+        _rebuilding = true;
+        _pages.Clear();
+        _sections.Items.Clear();
+        if (_bars)
+        {
+            var kind = Kind;
+            _pages.Add((TaskbarPageName, true, TaskbarPage));
+            if (kind != TaskbarKind.Windows)
+                _pages.Add((IslandPageName, true, TaskbarIslandPage));
+            _pages.Add((FloatingPageName, true, FloatingPage));
+            _pages.Add((RingPageName, true, RingPage));
+            _pages.Add((AppearancePageName, true, AppearancePage));
+            _pages.Add(("Cores", true, ColorsPage));
+            _pages.Add(("Utilização e alertas", true, UsagePage));
+        }
+        else
+        {
+            _pages.Add(("Aspeto", false, PanelAppearancePage));
+            _pages.Add(("Utilização", false, UsagePage));
+        }
+
+        _pages.Add(("Geral", false, GeneralPage));
+
+        foreach (var (name, _, _) in _pages)
+            _sections.Items.Add(new ListBoxItem { Content = name, Padding = new Thickness(12, 9) });
+        int index = select is null ? -1 : _pages.FindIndex(page => page.Name == select);
+        _sections.SelectedIndex = Math.Max(0, index);
+        _rebuilding = false;
+    }
+
+    private void OnStoreChanged(object? sender, EventArgs e) => UpdatePreview();
+
+    protected override void OnClosed(EventArgs e)
+    {
+        SettingsStore.Changed -= OnStoreChanged;
+        base.OnClosed(e);
     }
 
     private static IBrush Solid(string hex) => new SolidColorBrush(Color.Parse(hex));
@@ -124,28 +189,242 @@ internal sealed class SettingsWindow : Window
     private void ShowPage()
     {
         int index = Math.Max(0, _sections.SelectedIndex);
-        var (_, preview, build) = _pages[index];
-        _previewBox.IsVisible = preview;
+        var (name, preview, build) = _pages[index];
+        bool enteringAppearance = name == AppearancePageName && _heading.Text != name;
+        _heading.Text = name;
+        _advice = _bars ? TaskbarEmbedder.CheckIsland(Kind) : default;
+        _windhawk = _bars && Kind == TaskbarKind.Windhawk ? WindhawkTheme.Current() : null;
+        _startIslands = _bars && Kind == TaskbarKind.Start11 && Start11Theme.IslandsStyle();
+        if (enteringAppearance)
+            _editIsland = Settings.UseIsland && _advice.Recommended;
+        _editIsland &= name == AppearancePageName && _windhawk is not null;
+        bool vertical = preview && (name == RingPageName || (_advice.Vertical && name != IslandPageName && !_editIsland));
+        _verticalTaskbar.IsVisible = vertical;
+        _previewBox.IsVisible = preview && !vertical && (name != IslandPageName || _windhawk is not null || _startIslands || _advice.Recommended);
         _page.Content = build();
+        _page.Offset = default;
         UpdatePreview();
+    }
+
+    private void RefreshTaskbar()
+    {
+        if (!_bars)
+            return;
+        WindhawkTheme.Refresh();
+        if (_advice != TaskbarEmbedder.CheckIsland(Kind) ||
+            (Kind == TaskbarKind.Windhawk && !Equals(_windhawk, WindhawkTheme.Current())) ||
+            (Kind == TaskbarKind.Start11 && _startIslands != Start11Theme.IslandsStyle()))
+            ShowPage();
+    }
+
+    private static Border VerticalTaskbar(QuotaBars rings)
+    {
+        const int width = 64;
+        var size = TaskbarLayout.FitSize(new PxRect(0, 0, width, 480), BarEdge.Right, 96);
+        rings.Width = size.Width;
+        rings.Height = size.Height;
+
+        static TextBlock Icon(string glyph, string color) => new()
+        {
+            Text = glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+            FontSize = 20, Foreground = Solid(color), HorizontalAlignment = HorizontalAlignment.Center,
+        };
+        var apps = new StackPanel
+        {
+            Spacing = 18,
+            Children = { Icon("\uE782", "#65BCFF"), Icon("\uE721", "#E2E8F0"), Icon("\uE8B7", "#FFD577") },
+        };
+        var tray = new StackPanel
+        {
+            Spacing = 10,
+            Children =
+            {
+                rings,
+                new Border { Height = 1, Background = CardEdge, Margin = new Thickness(8, 0) },
+                Icon("\uE701", "#E2E8F0"),
+                new TextBlock { Text = "10:42", Foreground = TitleText, HorizontalAlignment = HorizontalAlignment.Center },
+            },
+        };
+        var strip = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), Width = width, Margin = new Thickness(0, 16) };
+        Grid.SetRow(tray, 2);
+        strip.Children.Add(apps);
+        strip.Children.Add(tray);
+        return new Border
+        {
+            Background = Solid("#202632"), BorderBrush = CardEdge, BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8), Margin = new Thickness(4, 0, 0, 0), Child = strip,
+            ClipToBounds = true,
+        };
     }
 
     private void UpdatePreview()
     {
+        if ((!_previewBox.IsVisible && !_verticalTaskbar.IsVisible) || _rebuilding || _sections.SelectedIndex < 0)
+            return;
         var settings = Settings;
-        var frame = BarFrame.Resolve(settings, null, false, RenderScaling);
-        _preview.ApplyStyle(BarStyle.From(settings));
-        _preview.ShowFrame(frame.FillBrush, frame.OutlinePen, frame.Radius, frame.Margin, frame.Inset);
-        _preview.ShowQuotas(new UsageQuotas(42, 78, null));
+        var page = _pages[_sections.SelectedIndex].Name;
+        bool floating = page == FloatingPageName;
+        bool box = page == AppearancePageName;
+        bool vertical = _verticalTaskbar.IsVisible;
+        var preview = vertical ? _rings : _preview;
+        bool islandExample = page == IslandPageName || _editIsland || (!box && !floating && settings.UseIsland && _advice.Recommended);
+        int dpi = (int)Math.Round(96 * RenderScaling);
+        BarFrame frame;
+        if (!vertical && islandExample && _windhawk is { } windhawk)
+        {
+            _caption.Text = "Exemplo · Ilha do Windhawk";
+            frame = BarFrame.Resolve(settings, WindhawkTheme.Look(settings, windhawk, dpi), false, RenderScaling);
+            _preview.ApplyStyle(BarStyle.From(settings, island: true));
+            _preview.Width = settings.IslandWidth;
+            _preview.Height = WindhawkTheme.Height(settings, windhawk, 56);
+        }
+        else
+        {
+            var island = !vertical && Kind == TaskbarKind.Start11 && (islandExample || (floating && settings.UseIsland && _startIslands))
+                ? Start11Theme.Look(6 * RenderScaling).At(dpi) : null;
+            _caption.Text = floating ? "Exemplo · Barras flutuantes em repouso" :
+                island is null ? "Exemplo · Barras integradas" : "Exemplo · Ilha do Start11";
+            frame = BarFrame.Resolve(settings, island, floating, RenderScaling);
+            preview.ApplyStyle(BarStyle.From(settings));
+            _preview.Width = TaskbarLayout.PreferredWidth;
+            _preview.Height = TaskbarLayout.PreferredHeight;
+        }
+
+        preview.Opacity = floating ? settings.FadedOpacity / 100d : 1;
+        preview.ShowFrame(frame.FillBrush, frame.OutlinePen, frame.Radius, frame.Margin, frame.Inset);
+        preview.ShowQuotas(new UsageQuotas(42, 78, null));
+    }
+
+    private Control TaskbarIslandPage()
+    {
+        if (Kind == TaskbarKind.Start11)
+            return Page(IslandPreference(),
+                Note("O Start11 define a posição, o fundo e os cantos da ilha. Sem espaço, o CursorMeter usa a preferência de Barras flutuantes."),
+                Note("Ajusta o tamanho do texto em Aspeto geral e as cores em Cores."));
+        if (_windhawk is not { } windhawk)
+            return Page(Note("Ativa o mod Adaptive Taskbar Island no Windhawk para configurar a ilha."));
+        var island = new List<Control>();
+
+        string status = $"Reserva à esquerda: {windhawk.LeftReservePx} px. Distância de segurança: {windhawk.SafetyGapPx} px. Os valores automáticos seguem o Windhawk.";
+
+        // What an automatic value comes to, shown while the switch is on.
+        int autoHeight = (int)Math.Round(WindhawkTheme.Height(Settings with { IslandHeight = -1 }, windhawk, 56));
+        int autoMargin = windhawk?.DockBottomGap ?? WindhawkTaskbar.FallbackDockGap;
+        int autoRadius = (int)Math.Round(windhawk?.DockRadius ?? WindhawkTaskbar.FallbackDockRadius);
+        int autoOpacity = windhawk?.DockOpacity ?? WindhawkTaskbar.FallbackDockOpacity;
+        var dock = BarStyle.ColorOf(windhawk?.DockColor) ?? Color.Parse(WindhawkTaskbar.FallbackDockColor);
+
+        island.Add(Group("Dimensões e posição"));
+        island.Add(Card("Largura da ilha", "Encolhe se o espaço reservado pelo Windhawk for menor.",
+            Slide(120, 600, Settings.IslandWidth, "{0}", value => Change(s => s with { IslandWidth = value }))));
+        island.Add(AutoSlideCard("Altura da ilha", "Desconta as folgas do Windhawk à altura da barra de tarefas.",
+            28, 96, Settings.IslandHeight, autoHeight, "{0}", value => Change(s => s with { IslandHeight = value })));
+        var preference = new ContentControl { Content = IslandPreference(), HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        island.Add(Card("Margem esquerda", "Distância ao bordo esquerdo do ecrã.",
+            Slide(0, 64, Settings.IslandMarginLeft, "{0}", value =>
+            {
+                Change(s => s with { IslandMarginLeft = value });
+                var advice = TaskbarEmbedder.CheckIsland(TaskbarKind.Windhawk);
+                if (_advice != advice)
+                {
+                    _advice = advice;
+                    preference.Content = IslandPreference();
+                }
+            })));
+        island.Add(AutoSlideCard("Margem inferior", "Distância ao bordo inferior da barra de tarefas.",
+            0, 32, Settings.IslandMarginBottom, autoMargin, "{0}", value => Change(s => s with { IslandMarginBottom = value })));
+        island.Add(Group("Fundo e cantos"));
+        island.Add(AutoSlideCard("Raio dos cantos", "Arredondamento dos cantos da ilha.",
+            0, 32, Settings.IslandRadius, autoRadius, "{0}", value => Change(s => s with { IslandRadius = value })));
+        island.Add(ColorCard("Cor do fundo", "Vazio segue a cor da barra de tarefas no Windhawk.",
+            s => s.IslandBackground, (s, c) => s with { IslandBackground = c }, new Avalonia.Media.Immutable.ImmutableSolidColorBrush(dock)));
+        island.Add(AutoSlideCard("Opacidade do fundo", "A 100%, o fundo da ilha é opaco.",
+            0, 100, Settings.IslandOpacity, autoOpacity, "{0}%", value => Change(s => s with { IslandOpacity = value })));
+        var cards = new List<Control>
+        {
+            preference,
+            Note(status),
+            Note("Para ajustar o texto e as barras, escolhe Ilha do Windhawk em Aspeto geral."),
+        };
+        cards.AddRange(island);
+        cards.Add(ResetButton("Repor a ilha", () => Change(s => s with
+        {
+            IslandWidth = AppSettings.DefaultIslandWidth,
+            IslandHeight = -1,
+            IslandMarginLeft = AppSettings.DefaultIslandMarginLeft,
+            IslandMarginBottom = -1,
+            IslandRadius = -1,
+            IslandBackground = null,
+            IslandOpacity = -1,
+        })));
+        return Page(cards.ToArray());
+    }
+
+    /// <summary>A slider with a switch to leave the value to the taskbar style. -1 is automatic.</summary>
+    private static Border AutoSlideCard(string title, string description, int min, int max, int value, int shownWhenAuto, string format, Action<int> changed)
+    {
+        bool auto = value < 0;
+        int manual = auto ? Math.Clamp(shownWhenAuto, min, max) : value;
+        var slide = Slide(min, max, auto ? shownWhenAuto : value, format, next =>
+        {
+            if (!auto)
+                changed(manual = next);
+        });
+        var slider = (Slider)slide.Children[0];
+        slide.IsEnabled = !auto;
+        var toggle = new CheckBox
+        {
+            IsChecked = auto,
+            Content = "Automático",
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 4, 0, 0),
+        };
+        toggle.IsCheckedChanged += (_, _) =>
+        {
+            auto = true;
+            bool on = toggle.IsChecked == true;
+            slider.Value = on ? Math.Clamp(shownWhenAuto, min, max) : manual;
+            auto = on;
+            slide.IsEnabled = !on;
+            changed(on ? -1 : manual);
+        };
+        return Card(title, description, slide, belowDescription: toggle);
     }
 
     // ---- pages -----------------------------------------------------------------------------
 
     private Control AppearancePage()
     {
+        var kind = Kind;
+        bool start11 = kind == TaskbarKind.Start11;
+        var target = Card("Personalizar", "Escolhe a apresentação a editar sem mudar o modo ativo.",
+            Combo(["Fora da ilha", "Ilha do Windhawk"], _editIsland ? 1 : 0, index =>
+            {
+                _editIsland = index == 1;
+                ShowPage();
+            }));
+        target.IsVisible = _windhawk is not null;
+        if (_editIsland)
+            return Page(target,
+                Group("Texto e barras"),
+                Card("Tamanho do texto", "Apenas na ilha do Windhawk.",
+                    Slide(8, 18, Settings.IslandTextSize, "{0} px", value => Change(s => s with { IslandTextSize = value }))),
+                Card("Espaçamento interno", "Entre o bordo da ilha e as barras.",
+                    Slide(0, 24, Settings.IslandPadding, "{0} px", value => Change(s => s with { IslandPadding = value }))),
+                Card("Espessura das barras", "Altura das barras de progresso.",
+                    Slide(2, 14, Settings.IslandBarThickness, "{0} px", value => Change(s => s with { IslandBarThickness = value }))),
+                ResetButton("Repor texto e barras", () => Change(s => s with
+                {
+                    IslandTextSize = AppSettings.DefaultIslandTextSize,
+                    IslandPadding = AppSettings.DefaultIslandPadding,
+                    IslandBarThickness = AppSettings.DefaultIslandBarThickness,
+                })));
+
+        // Following Start11 means nothing with another taskbar, so the choice is only offered with Start11.
+        // A theme saved earlier and kept is shown as Automático, which is how the bars treat it.
         var theme = Combo(
-            ["Automático", "Escuro", "Transparente", "Seguir o Start11"],
-            (int)Settings.Theme,
+            start11 ? ["Automático", "Escuro", "Transparente", "Seguir o Start11"] : ["Automático", "Escuro", "Transparente"],
+            start11 || Settings.Theme != BarTheme.Start11 ? (int)Settings.Theme : (int)BarTheme.Auto,
             index => Change(s => s with { Theme = (BarTheme)index }));
 
         var opacity = Slide(0, 100, Settings.BackgroundOpacity, "{0}%", value => Change(s => s with { BackgroundOpacity = value }));
@@ -164,23 +443,39 @@ internal sealed class SettingsWindow : Window
 
         var scale = Slide(80, 110, Settings.TextScale, "{0}%", value => Change(s => s with { TextScale = value }));
 
-        var pools = Combo(
-            ["As duas", "Só Cursor Models", "Só Other Models"],
-            (int)Settings.Pools,
-            index => Change(s => s with { Pools = (PoolView)index }));
+        var outlineCard = Card("Contorno", "Linha à volta da caixa. A cor escolhe-se em Cores.", outline);
+        void UpdateTheme()
+        {
+            bool follows = theme.SelectedIndex == (int)BarTheme.Start11;
+            opacityCard.IsEnabled = !follows && theme.SelectedIndex != (int)BarTheme.Transparent;
+            outlineCard.IsEnabled = !follows;
+        }
+        theme.SelectionChanged += (_, _) => UpdateTheme();
+        UpdateTheme();
 
-        var remaining = Toggle(Settings.ShowRemaining, on => Change(s => s with { ShowRemaining = on }));
+        string note = kind switch
+        {
+            TaskbarKind.Start11 when _startIslands && Settings.UseIsland => "Na ilha, o Start11 controla o fundo, o contorno e os cantos. O tamanho do texto aplica-se também à ilha.",
+            _ => "Aspeto das barras integradas, flutuantes e dos indicadores circulares.",
+        };
+        string themeText = start11
+            ? "Automático usa uma caixa escura ou o estilo da ilha ao flutuar. Seguir o Start11 deixa o fundo e o contorno a cargo do Start11."
+            : "Automático e Escuro: caixa escura. Transparente: sem fundo, só o texto e as barras.";
+        string cornersText = start11
+            ? "Seguem a ilha do Start11 quando as barras flutuam por falta de espaço. Nos outros casos, são retos."
+            : "Retos. Desligado, o raio escolhe-se abaixo.";
 
         return Page(
-            Note("Valem para as barras fora do modo ilha: a caixa junto ao relógio e as barras flutuantes. Quando são uma ilha da barra de tarefas, seguem sempre as cores do Start11."),
-            Card("Tema", "Automático: caixa escura, ou o aspeto do Start11 quando as barras flutuam. Transparente: sem fundo. Seguir o Start11: integradas na barra, sem caixa, e com o aspeto das ilhas quando flutuam.", theme, IslandsBadge()),
+            target,
+            Note(note),
+            Group("Fundo e cantos"),
+            Card("Tema", themeText, theme),
             opacityCard,
-            Card("Contorno", "Linha à volta da caixa. A cor escolhe-se em Cores.", outline),
-            Card("Cantos automáticos", "Seguem o Start11 quando as barras flutuam e são retos na caixa junto ao relógio.", automatic),
+            outlineCard,
+            Card("Cantos automáticos", cornersText, automatic),
             Card("Raio dos cantos", "Em pixels. Só vale com os cantos automáticos desligados.", radius),
-            Card("Tamanho do texto", "Em relação ao tamanho normal.", scale),
-            Card("Mostrar", "As duas pools, ou só uma.", pools),
-            Card("Mostrar o que resta", "A percentagem e a barra passam a mostrar o que ainda tens disponível, em vez do que usaste.", remaining));
+            Group("Texto"),
+            Card("Tamanho do texto", "Em relação ao tamanho normal.", scale));
     }
 
     /// <summary>Where there are no bars of ours to preview: how the GNOME Shell extension draws them in the taskbar.</summary>
@@ -198,19 +493,33 @@ internal sealed class SettingsWindow : Window
 
     private Control ColorsPage()
     {
+        var islandText = Card("Texto da ilha", "Repor usa a cor do texto geral.",
+            ColorField(s => s.IslandTextColor, (s, c) => s with { IslandTextColor = c },
+                () => BarStyle.ColorOf(Settings.TextColor) ?? Palette.Text.Color));
+        islandText.IsVisible = _windhawk is not null;
+        bool follows = Kind == TaskbarKind.Start11 && Settings.Theme == BarTheme.Start11;
+        var border = ColorCard("Contorno", follows ? "O Start11 controla o contorno." :
+            Settings.Outline ? "Aplica-se fora da ilha, quando há contorno próprio." : "Ativa o contorno em Aspeto geral.",
+            s => s.OutlineColor, (s, c) => s with { OutlineColor = c }, Palette.Border);
+        border.IsEnabled = Settings.Outline && !follows;
         return Page(
-            Note("Vazio é a cor original. O texto num fundo transparente lê-se melhor com uma cor clara ou escura conforme a tua barra de tarefas."),
-            ColorCard("Texto", "Os nomes das pools e as percentagens.", s => s.TextColor, (s, c) => s with { TextColor = c }, Palette.Text),
+            Note("Seleciona uma amostra ou escreve uma cor em #RRGGBB. Repor recupera a cor original."),
+            Group("Texto"),
+            ColorCard("Texto", "Os nomes dos grupos e as percentagens.", s => s.TextColor, (s, c) => s with { TextColor = c }, Palette.Text),
+            islandText,
             ColorCard("Texto secundário", "As mensagens de estado, como \"A ler…\" ou \"Abre o Cursor\".", s => s.MutedColor, (s, c) => s with { MutedColor = c }, Palette.Muted),
+            Group("Barras e alertas"),
             ColorCard("Cursor Models", "A barra do pool Cursor.", s => s.CursorColor, (s, c) => s with { CursorColor = c }, Palette.CursorPool),
             ColorCard("Other Models", "A barra do pool Other.", s => s.OtherColor, (s, c) => s with { OtherColor = c }, Palette.OtherPool),
             ColorCard("Aviso", "A barra quando passa do limiar de aviso.", s => s.WarnColor, (s, c) => s with { WarnColor = c }, Palette.Warn),
             ColorCard("Crítico", "A barra e o texto quando passa do limiar crítico.", s => s.HotColor, (s, c) => s with { HotColor = c }, Palette.Hot),
-            ColorCard("Contorno", "A linha à volta da caixa, quando o contorno está ligado.", s => s.OutlineColor, (s, c) => s with { OutlineColor = c }, Palette.Border),
+            Group("Caixa"),
+            border,
             ResetButton("Repor as cores", () => Change(s => s with
             {
                 TextColor = null, MutedColor = null, CursorColor = null, OtherColor = null,
                 WarnColor = null, HotColor = null, OutlineColor = null,
+                IslandTextColor = _windhawk is null ? s.IslandTextColor : null,
             })));
     }
 
@@ -224,6 +533,11 @@ internal sealed class SettingsWindow : Window
         var cards = new List<Control>
         {
             Card("Atualizar a utilização", "Com que frequência a app lê a quota ao Cursor. Também podes atualizar a partir do menu.", refresh),
+            // ExtraSpend: the ceiling that colours the minute graph. The graph replaces the summary, it is not inside it.
+            Card("Teto do consumo extra", "Em dólares. O gráfico do último minuto abre por cima das barras, em vez do resumo, e passa a aviso e a crítico à medida que o gasto extra de hoje se aproxima deste valor. Zero deixa o gráfico na cor normal.",
+                Number(0, 500, Settings.ExtraCeiling, value => Change(s => s with { ExtraCeiling = value }))),
+            Card("Tempo com o gráfico aberto", "Em minutos. Quando um consumo abre o gráfico sozinho, ele fica aberto este tempo depois do último consumo e fecha. Se abrires o gráfico no menu ou no resumo, fica aberto até o fechares.",
+                Number(1, 60, Settings.ExtraKeepMinutes, value => Change(s => s with { ExtraKeepMinutes = value }))), // ExtraSpend
         };
         if (_bars)
         {
@@ -236,7 +550,24 @@ internal sealed class SettingsWindow : Window
         return Page(cards.ToArray());
     }
 
-    private Control FloatingPage()
+    private Control RingPage() => Page(
+        Note("Os indicadores circulares substituem as barras automaticamente quando a barra de tarefas está à esquerda ou à direita do ecrã."),
+        Card("Diâmetro máximo", "Os círculos encolhem para caber no espaço disponível.",
+            Slide(24, 56, Settings.RingDiameter, "{0} px", value => Change(s => s with { RingDiameter = value }), width: 144)),
+        Card("Espessura do anel", "A percentagem ajusta-se ao espaço dentro do anel.",
+            Slide(2, 6, Settings.RingThickness, "{0} px", value => Change(s => s with { RingThickness = value }), width: 144)),
+        ResetButton("Repor indicadores", () => Change(s => s with
+        {
+            RingDiameter = AppSettings.Default.RingDiameter, RingThickness = AppSettings.Default.RingThickness,
+        })));
+
+    private Control FloatingPage() => Page(FloatingCards(Kind == TaskbarKind.Start11 && Settings.UseIsland && _startIslands && !_advice.Vertical));
+
+    /// <summary>
+    /// With Start11 the bars also float when its islands leave them no room. With any other taskbar they
+    /// float only while the taskbar of Windows 11 is auto-hidden.
+    /// </summary>
+    private Control[] FloatingCards(bool start11)
     {
         // Hidden means the user turned the floating bars off. The other choices only apply while they are on.
         bool on = _hooks.FloatingHidden?.IsChecked?.Invoke() != true;
@@ -272,7 +603,9 @@ internal sealed class SettingsWindow : Window
             });
             cards.Add(Card(
                 "Barras flutuantes",
-                "Quando a ilha das janelas ocupa o espaço, ou, no Windows 11, a barra de tarefas se auto-oculta, as barras flutuam. Desligado, escondem-se.",
+                start11
+                    ? "Quando a ilha das janelas ocupa o espaço, ou, no Windows 11, a barra de tarefas se auto-oculta, as barras flutuam. Desligado, escondem-se."
+                    : "Quando a barra de tarefas do Windows 11 se auto-oculta, as barras flutuam junto ao bordo do ecrã. Desligado, escondem-se com ela.",
                 toggle));
         }
 
@@ -280,7 +613,43 @@ internal sealed class SettingsWindow : Window
         cards.Add(glide);
         if (position is not null)
             cards.Add(position);
-        return Page(cards.ToArray());
+        return cards.ToArray();
+    }
+
+    /// <summary>Which taskbar this is. The other sections follow it, so the choice is the first thing in the panel.</summary>
+    private Control TaskbarPage()
+    {
+        var kind = Kind;
+        var taskbar = Combo(
+            [TaskbarSetup.Name(TaskbarKind.Windows), TaskbarSetup.Name(TaskbarKind.Start11), TaskbarSetup.Name(TaskbarKind.Windhawk)],
+            (int)kind,
+            index =>
+            {
+                if (index == (int)Kind && Settings.Taskbar is not null)
+                    return;
+                Change(s => s with { Taskbar = (TaskbarKind)index });
+                // The sections follow the taskbar. Rebuilt after this handler, which belongs to the page being replaced.
+                Dispatcher.UIThread.Post(() =>
+                {
+                    BuildPages(TaskbarPageName);
+                    ShowPage();
+                });
+            });
+
+        var pools = Combo(["As duas", "Só Cursor Models", "Só Other Models"], (int)Settings.Pools,
+            index => Change(s => s with { Pools = (PoolView)index }));
+        return Page(
+            Card(
+                "Modo",
+                Settings.Taskbar is null
+                    ? "Ainda não escolheste: está selecionada a que a app encontrou instalada."
+                    : "Escolhe a barra de tarefas que usas.",
+                taskbar),
+            kind == TaskbarKind.Windows ? Note(_advice.Detail) : IslandPreference(),
+            Group("Conteúdo em todos os modos"),
+            Card("Barras visíveis", "Escolhe os grupos de modelos a acompanhar.", pools),
+            Card("Mostrar o que resta", "Mostra a quota disponível em vez da quota usada.",
+                Toggle(Settings.ShowRemaining, on => Change(s => s with { ShowRemaining = on }))));
     }
 
     /// <summary>
@@ -324,6 +693,12 @@ internal sealed class SettingsWindow : Window
 
     private static readonly int[] RefreshChoices = [1, 3, 5, 10];
 
+    private static TextBlock Group(string title) => new()
+    {
+        Text = title, FontSize = 14, FontWeight = FontWeight.SemiBold,
+        Foreground = Solid("#8CD9D2"), Margin = new Thickness(2, 10, 0, 3),
+    };
+
     private static Control Page(params Control[] cards)
     {
         var panel = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 12, 0) };
@@ -332,57 +707,12 @@ internal sealed class SettingsWindow : Window
         return panel;
     }
 
-    /// <summary>
-    /// A badge under a card saying the setting above only shows with another Start11 configuration.
-    /// Start11 can be changed while this window is open, so it is checked again when the window is activated.
-    /// </summary>
-    private Control IslandsBadge()
+    private Control IslandPreference()
     {
-        var icon = new Border
-        {
-            Width = 20,
-            Height = 20,
-            CornerRadius = new CornerRadius(10),
-            Background = Solid("#4C9AFF"),
-            VerticalAlignment = VerticalAlignment.Top,
-            Child = new TextBlock
-            {
-                Text = "i",
-                FontWeight = FontWeight.Bold,
-                FontSize = 12,
-                Foreground = Solid("#0B1F36"),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            },
-        };
-        var text = new StackPanel { Spacing = 2 };
-        text.Children.Add(new TextBlock { Text = "O Start11 está no estilo Ilhas", Foreground = TitleText, FontWeight = FontWeight.SemiBold });
-        text.Children.Add(new TextBlock
-        {
-            Text = "Aqui o tema só se vê quando as barras flutuam. Para o ver sempre, muda o estilo da barra de tarefas no Start11 para Arredondado ou Sólido.",
-            Foreground = SecondaryText,
-            FontSize = 12,
-            TextWrapping = TextWrapping.Wrap,
-        });
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-        row.Children.Add(icon);
-        row.Children.Add(text);
-        text.MaxWidth = 520;
-
-        var badge = new Border
-        {
-            Background = Solid("#1B2B3F"),
-            BorderBrush = Solid("#334C6E"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(14, 10),
-            Child = row,
-            IsVisible = Start11Theme.IslandsStyle(),
-        };
-        EventHandler refresh = (_, _) => badge.IsVisible = Start11Theme.IslandsStyle();
-        Activated += refresh;
-        badge.DetachedFromVisualTree += (_, _) => Activated -= refresh;
-        return badge;
+        if (!_advice.Recommended && !_startIslands && _windhawk is null)
+            return Note(_advice.Detail);
+        return Card(_advice.Recommended ? "Estilo ilha (recomendado)" : "Usar ilha quando disponível",
+            _advice.Detail, Toggle(Settings.UseIsland, on => Change(s => s with { UseIsland = on })));
     }
 
     private static Control Note(string text) => new TextBlock
@@ -394,12 +724,15 @@ internal sealed class SettingsWindow : Window
     };
 
     /// <param name="footer">Shown inside the card, under the title and the control, across its full width.</param>
-    private static Border Card(string title, string? description, Control control, Control? footer = null)
+    private static Border Card(string title, string? description, Control control, Control? footer = null, Control? belowDescription = null)
     {
         var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(new TextBlock { Text = title, Foreground = TitleText, FontWeight = FontWeight.SemiBold });
+        text.Children.Add(new TextBlock { Text = title, Foreground = TitleText, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
         if (!string.IsNullOrEmpty(description))
             text.Children.Add(new TextBlock { Text = description, Foreground = SecondaryText, TextWrapping = TextWrapping.Wrap, FontSize = 12 });
+
+        if (belowDescription is not null)
+            text.Children.Add(belowDescription);
 
         control.VerticalAlignment = VerticalAlignment.Center;
         control.Margin = new Thickness(18, 0, 0, 0);
@@ -462,7 +795,7 @@ internal sealed class SettingsWindow : Window
         return toggle;
     }
 
-    private static StackPanel Slide(int min, int max, int value, string format, Action<int> changed)
+    private static StackPanel Slide(int min, int max, int value, string format, Action<int> changed, double width = 200)
     {
         var label = new TextBlock
         {
@@ -477,7 +810,7 @@ internal sealed class SettingsWindow : Window
             Minimum = min,
             Maximum = max,
             Value = Math.Clamp(value, min, max),
-            Width = 200,
+            Width = width,
             SmallChange = 1,
             LargeChange = 5,
             TickFrequency = 1,
@@ -521,11 +854,11 @@ internal sealed class SettingsWindow : Window
         Func<AppSettings, string?> get,
         Func<AppSettings, string?, AppSettings> set,
         IImmutableSolidColorBrush fallback)
-        => Card(title, description, ColorField(get, set, fallback.Color));
+        => Card(title, description, ColorField(get, set, () => fallback.Color));
 
-    private Control ColorField(Func<AppSettings, string?> get, Func<AppSettings, string?, AppSettings> set, Color fallback)
+    private Control ColorField(Func<AppSettings, string?> get, Func<AppSettings, string?, AppSettings> set, Func<Color> fallback)
     {
-        string fallbackHex = Hex(fallback);
+        string fallbackHex = Hex(fallback());
         var current = get(Settings);
         var syncing = false;
 
@@ -545,7 +878,8 @@ internal sealed class SettingsWindow : Window
 
         void Show(string? hex)
         {
-            var color = BarStyle.ColorOf(hex) ?? fallback;
+            var color = BarStyle.ColorOf(hex) ?? fallback();
+            box.Watermark = Hex(fallback());
             swatch.Background = new SolidColorBrush(color);
             syncing = true;
             picker.Color = color;
@@ -582,7 +916,7 @@ internal sealed class SettingsWindow : Window
             }
             else if (AppSettings.NormalizeColor(text) is { } hex)
             {
-                var color = BarStyle.ColorOf(hex) ?? fallback;
+                var color = BarStyle.ColorOf(hex) ?? fallback();
                 swatch.Background = new SolidColorBrush(color);
                 syncing = true;
                 picker.Color = color;
@@ -598,6 +932,13 @@ internal sealed class SettingsWindow : Window
 
         Show(current);
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        void RefreshFallback(object? sender, EventArgs e)
+        {
+            if (get(Settings) is null && box.Watermark != Hex(fallback()))
+                Show(null);
+        }
+        row.AttachedToVisualTree += (_, _) => SettingsStore.Changed += RefreshFallback;
+        row.DetachedFromVisualTree += (_, _) => SettingsStore.Changed -= RefreshFallback;
         row.Children.Add(swatch);
         row.Children.Add(box);
         row.Children.Add(clear);
