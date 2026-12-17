@@ -1391,7 +1391,9 @@ internal sealed class TaskbarEmbedder : IDisposable
         // Islands merge into one when the apps reach the tray, which only the chosen style tells apart.
         var islands = TaskbarIslands.FromRegion(RegionRects(taskbar));
         var style = Start11Theme.Read() ?? Start11Theme.Default;
-        if (!TaskbarIslands.AreIslands(islands, style.Islands == true))
+        // Start11 says there are no islands (the taskbar of Windows, with or without its adjustments, or its
+        // solid and rounded styles): a region left on the taskbar, as right after Explorer restarts, is not one.
+        if (style.Islands == false || !TaskbarIslands.AreIslands(islands, style.Islands == true))
             return null;
 
         var look = style.Look(TaskbarIslands.CornerRadius(islands[0].Corner)).At(dpi) with { Shape = TaskbarIslands.ShapeOf(islands[0]) };
