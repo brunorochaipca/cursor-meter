@@ -153,6 +153,6 @@ internal sealed record BarFrame(
             theme == BarTheme.Start11 && island is not { Windhawk: true },
             theme == BarTheme.Start11 && settings.Radius < 0 ? island?.Shape : null,
             theme == BarTheme.Start11 && island is { ChosenGlass: true },
-            PlainOnLight: theme == BarTheme.Start11 && island is null && !floating && plainOnLight);
+            PlainOnLight: theme is BarTheme.Start11 or BarTheme.Transparent && island is null && !floating && plainOnLight);
     }
 }

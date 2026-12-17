@@ -275,9 +275,12 @@ internal sealed class TaskbarEmbedder : IDisposable
         _floating = false;
         _widget.Floating = false;
         // Following Start11 without an island, the bars sit on its plain bar and take the text colour from it.
+        // The Transparent theme draws no box either, so on a light taskbar its text must be dark too.
         bool plainOnLight = island is null && windhawkLook is null
-            && SettingsStore.Current.Theme == BarTheme.Start11 && kind is null or TaskbarKind.Start11
-            && (Start11Theme.Read() ?? Start11Theme.Default).TaskbarOnLight;
+            && SettingsStore.Current.Theme is BarTheme.Start11 or BarTheme.Transparent
+            && (kind is null or TaskbarKind.Start11
+                ? (Start11Theme.Read() ?? Start11Theme.Default).TaskbarOnLight
+                : Start11Theme.Default.TaskbarOnLight);
         _widget.ShowIsland(island?.Look ?? windhawkLook, plainOnLight);
         if (island is { } onIsland)
         {
