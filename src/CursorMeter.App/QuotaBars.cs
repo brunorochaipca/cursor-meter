@@ -14,6 +14,18 @@ internal sealed class QuotaBars : Control
 {
     public static readonly IPen DefaultOutline = new Pen(Palette.Border);
 
+    /// <summary>The font of the Windows 11 taskbar. Elsewhere, and before Windows 11, the default one.</summary>
+    private static readonly Typeface TextFace = OperatingSystem.IsWindows()
+        ? new Typeface("Segoe UI Variable Text, Segoe UI")
+        : Typeface.Default;
+
+    public QuotaBars()
+    {
+        // The text of the Windows 11 taskbar and of its islands is drawn with grayscale smoothing. Avalonia would
+        // default to ClearType, whose coloured fringes stand out next to it.
+        RenderOptions.SetTextRenderingMode(this, TextRenderingMode.Antialias);
+    }
+
     private UsageQuotas? _quotas;
     private string _status = MeterState.Loading.Status!;
     private BarStyle _style = BarStyle.Default;
@@ -302,7 +314,7 @@ internal sealed class QuotaBars : Control
         context.DrawText(percentText, new Point(width - right - 38, y + ((rowHeight - percentText.Height) / 2)));
     }
     private FormattedText Text(string text, IBrush brush, double maxWidth, TextAlignment alignment, int maxLines = 1, double? size = null)
-        => new(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, size ?? _style.TextSize, brush)
+        => new(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, TextFace, size ?? _style.TextSize, brush)
         {
             MaxTextWidth = Math.Max(1, maxWidth),
             MaxLineCount = maxLines,
