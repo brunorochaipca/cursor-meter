@@ -50,9 +50,9 @@ internal sealed record BarFrame(
             EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
             GradientStops =
             {
-                new GradientStop(Tint(Colors.White, 0.85, 0.6), 0),
-                new GradientStop(Tint(Colors.Gray, 0, 0.12), 0.5),
-                new GradientStop(Tint(Colors.Black, 0.7, 0.4), 1),
+                new GradientStop(Tint(Colors.White, 0.7, 0.6), 0),
+                new GradientStop(Tint(Colors.Gray, 0, 0.3), 0.5),
+                new GradientStop(Tint(Colors.Black, 0.35, 0.5), 1),
             },
         };
     }
