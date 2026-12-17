@@ -27,6 +27,8 @@ public sealed record WindhawkTaskbar(
     public const int DefaultLeftReservePx = 320;
 
     public const int DefaultSafetyGapPx = 24;
+    public bool DefaultReserveUsed { get; init; }
+    public bool DefaultGapUsed { get; init; }
 
     /// <summary>The look the dock has when the styler does not say: what its DockLike theme draws.</summary>
     public const string FallbackDockColor = "#202020";
@@ -42,10 +44,8 @@ public sealed record WindhawkTaskbar(
     /// </summary>
     public static WindhawkTaskbar Read(IReadOnlyDictionary<string, string> island, IReadOnlyDictionary<string, string>? styler)
     {
-        int left = Integer(island, "leftReservePx") ?? DefaultLeftReservePx;
-        int gap = Integer(island, "safetyGapPx") ?? DefaultSafetyGapPx;
-        left = Math.Max(0, left);
-        gap = Math.Max(0, gap);
+        int? left = Integer(island, "leftReservePx");
+        int? gap = Integer(island, "safetyGapPx");
 
         string? color = null;
         int? opacity = null;
@@ -56,17 +56,22 @@ public sealed record WindhawkTaskbar(
         {
             var constants = Constants(styler);
             if (constants.TryGetValue("DockBackground", out var brush))
-                (color, opacity) = Brush(brush);
+                (color, opacity) = Brush(brush, constants);
             top = Gap(constants, "DockTopGap");
             bottom = Gap(constants, "DockBottomGap");
             radius = StylerRadius(styler, constants);
         }
 
-        return new WindhawkTaskbar(left, gap, color, opacity, radius, top, bottom);
+        return new WindhawkTaskbar(Math.Max(0, left ?? DefaultLeftReservePx), Math.Max(0, gap ?? DefaultSafetyGapPx),
+            color, opacity, radius, top, bottom)
+        {
+            DefaultReserveUsed = left is null,
+            DefaultGapUsed = gap is null,
+        };
     }
 
     /// <summary>The colour and opacity of a brush written in XAML, such as an acrylic or a solid brush.</summary>
-    public static (string? Color, int? Opacity) Brush(string xaml)
+    public static (string? Color, int? Opacity) Brush(string xaml, IReadOnlyDictionary<string, string>? constants = null)
     {
         var colorMatch = Regex.Match(xaml, "(?:TintColor|Color)\\s*=\\s*\"(#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?)\"");
         string? color = null;
@@ -84,11 +89,15 @@ public sealed record WindhawkTaskbar(
         }
 
         int? opacity = alpha;
-        var tint = Regex.Match(xaml, "(?:TintOpacity|Opacity)\\s*=\\s*\"([0-9.,]+)\"");
-        if (tint.Success
-            && double.TryParse(tint.Groups[1].Value.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+        var tint = Regex.Match(xaml, """\b(?:TintOpacity|Opacity)\s*=\s*["']([^"']+)["']""");
+        if (tint.Success)
         {
-            opacity = (int)Math.Round(Math.Clamp(value, 0, 1) * 100);
+            var text = tint.Groups[1].Value.Trim();
+            if (text.StartsWith('$') && constants is not null && constants.TryGetValue(text[1..], out var named))
+                text = named;
+            if (double.TryParse(text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+                && value is >= 0 and <= 1)
+                opacity = (int)Math.Round(value * 100);
         }
 
         return (color, opacity);
@@ -154,11 +163,31 @@ public sealed record WindhawkTaskbar(
             : null;
 }
 
+/// <summary>The reserve is measured in screen pixels, the width setting in whole DIPs.</summary>
+public readonly record struct WindhawkWidthLimit(int AvailablePx, int Dpi, int MarginPx, int GapPx)
+{
+    public double AvailableDip => AvailablePx * 96d / Dpi;
+    public int RequiredReserve(int widthDip) => TaskbarLayout.Scale(widthDip, Dpi) + MarginPx + GapPx;
+
+    public double PreviewWidth(int widthDip) =>
+        Math.Min(TaskbarLayout.Scale(widthDip, Dpi), AvailablePx) * 96d / Dpi;
+}
+
 /// <summary>Where the bars sit as the island on the left of a Windhawk taskbar.</summary>
 public static class WindhawkIsland
 {
     /// <summary>Narrowest the island may be squeezed, in physical pixels, before the bars look for another place.</summary>
     public const int MinWidthPx = 96;
+
+    private static int AvailableWidth(int taskbarWidth, int reserve, int gap, int margin) =>
+        Math.Max(0, Math.Min(taskbarWidth, Math.Max(0, reserve - gap)) - Math.Max(0, margin));
+
+    public static WindhawkWidthLimit WidthLimit(int taskbarWidth, WindhawkTaskbar info, int marginDip, int dpi)
+    {
+        dpi = Math.Max(96, dpi);
+        int margin = TaskbarLayout.Scale(marginDip, dpi);
+        return new(AvailableWidth(taskbarWidth, info.LeftReservePx, info.SafetyGapPx, margin), dpi, margin, info.SafetyGapPx);
+    }
 
     /// <summary>
     /// The island in screen pixels. It starts <paramref name="marginLeftPx"/> from the left edge of the
@@ -181,8 +210,8 @@ public static class WindhawkIsland
             return default;
 
         int left = taskbar.Left + Math.Max(0, marginLeftPx);
-        int limit = taskbar.Left + Math.Max(0, leftReservePx - safetyGapPx);
-        int right = Math.Min(left + Math.Max(1, widthPx), Math.Min(limit, taskbar.Right));
+        int available = AvailableWidth(taskbar.Width, leftReservePx, safetyGapPx, marginLeftPx);
+        int right = left + Math.Min(Math.Max(1, widthPx), available);
         if (right - left < MinWidthPx)
             return default;
 

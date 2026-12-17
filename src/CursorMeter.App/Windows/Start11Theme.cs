@@ -1,4 +1,3 @@
-using System.Runtime.Versioning;
 using Avalonia.Media;
 using Microsoft.Win32;
 
@@ -25,53 +24,48 @@ internal sealed record IslandLook(Color Fill, Color? Outline, double OutlineWidt
     }
 }
 
-/// <summary>Reads the taskbar colours set in Start11, so the bars pass for one more of its islands.</summary>
+internal sealed record Start11Style(bool? Islands, Color? Background, byte? Alpha, bool? Border, Color? Outline, double? Width)
+{
+    public IslandLook Look(double radius)
+    {
+        var rgb = Background ?? Palette.Background.Color;
+        return new IslandLook(Color.FromArgb(Alpha ?? 255, rgb.R, rgb.G, rgb.B),
+            Border == true ? Outline : null, Width ?? 1, radius);
+    }
+}
+
+/// <summary>Keep missing values distinct from values explicitly set in Start11.</summary>
 internal static class Start11Theme
 {
     private const string SettingsKey = @"Software\Stardock\Start8\Start8.ini\Start8";
 
-    /// <summary>
-    /// True when the taskbar style chosen in Start11 is islands. The rounded and solid styles also
-    /// leave a window region on the taskbar, but one that is not made of islands.
-    /// </summary>
-    public static bool IslandsStyle()
+    public static readonly Start11Style Default = new(null, null, null, null, null, null);
+
+    public static Start11Style? Read()
     {
         if (!OperatingSystem.IsWindows())
-            return false;
-
-        using var key = Registry.CurrentUser.OpenSubKey(SettingsKey);
-        return Flag(key, "TaskbarIslands");
-    }
-
-    public static IslandLook Look(double radius)
-    {
-        var fill = Palette.Background.Color;
-        Color? outline = null;
-        double width = 1;
-        if (OperatingSystem.IsWindows())
+            return null;
+        try
         {
             using var key = Registry.CurrentUser.OpenSubKey(SettingsKey);
-            if (Flag(key, "CustomColourTaskbar") && ColorOf(key, "CustomColourTaskbarV") is { } custom)
-                fill = custom;
-            if (Flag(key, "TaskbarBorder"))
-                outline = ColorOf(key, "TaskbarBorderColour");
-            // Hundredths of a pixel at 100%: 100, 125, 150 or 200. Start11 scales it with the monitor.
-            if (Number(key, "EdgeLineWidth") is { } hundredths)
-                width = Math.Clamp(hundredths, 50, 400) / 100d;
+            if (key is null)
+                return null;
+            int? Number(string name) => int.TryParse(key.GetValue(name)?.ToString(), out var value) ? value : null;
+            bool? Flag(string name) => Number(name) switch { 1 => true, 0 => false, _ => null };
+            // Start11 stores colours as COLORREF (0x00BBGGRR), with a separate taskbar alpha.
+            Color? ColorOf(string name) => Number(name) is { } value
+                ? Color.FromRgb((byte)value, (byte)(value >> 8), (byte)(value >> 16)) : null;
+
+            return new Start11Style(
+                Flag("TaskbarIslands"),
+                Flag("CustomColourTaskbar") == true ? ColorOf("CustomColourTaskbarV") : null,
+                byte.TryParse(key.GetValue("TaskbarAlphaValue")?.ToString(), out var alpha) ? alpha : null,
+                Flag("TaskbarBorder"), ColorOf("TaskbarBorderColour"),
+                Number("EdgeLineWidth") is { } width ? Math.Clamp(width, 50, 400) / 100d : null);
         }
-
-        return new IslandLook(fill, outline, width, radius);
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return null;
+        }
     }
-
-    [SupportedOSPlatform("windows")]
-    private static bool Flag(RegistryKey? key, string name) => Number(key, name) == 1;
-
-    /// <summary>Start11 stores colours as a COLORREF, 0x00BBGGRR.</summary>
-    [SupportedOSPlatform("windows")]
-    private static Color? ColorOf(RegistryKey? key, string name) =>
-        Number(key, name) is { } value ? Color.FromRgb((byte)value, (byte)(value >> 8), (byte)(value >> 16)) : null;
-
-    [SupportedOSPlatform("windows")]
-    private static int? Number(RegistryKey? key, string name) =>
-        int.TryParse(key?.GetValue(name)?.ToString(), out var value) ? value : null;
 }

@@ -3,7 +3,7 @@ using Microsoft.Win32;
 
 namespace CursorMeter.App.Windows;
 
-internal readonly record struct IslandAdvice(bool Recommended, string Detail, bool Vertical = false);
+internal readonly record struct IslandAdvice(bool Recommended, string Detail, bool Vertical = false, WindhawkWidthLimit? WidthLimit = null);
 
 /// <summary>
 /// Which taskbar the user has. Only the user knows for sure, so the app asks the first time it starts;
