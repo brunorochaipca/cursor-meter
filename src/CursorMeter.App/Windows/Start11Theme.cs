@@ -135,8 +135,13 @@ internal static class Start11Theme
             Color? ColorOf(string name) => Number(name) is { } value
                 ? Color.FromRgb((byte)value, (byte)(value >> 8), (byte)(value >> 16)) : null;
 
+            // TaskbarIslands stays at 1 in Start11's settings after the user goes back to the taskbar of Windows
+            // ("Barra de tarefas do Windows + ajustes"), where there are no islands. EnableS11Taskbar says
+            // whether Start11's own taskbar is the one in use.
+            bool? islands = Flag("EnableS11Taskbar") == false ? (Flag("TaskbarIslands") is null ? null : false) : Flag("TaskbarIslands");
+
             return new Start11Style(
-                Flag("TaskbarIslands"),
+                islands,
                 Flag("CustomColourTaskbar") == true ? ColorOf("CustomColourTaskbarV") : null,
                 byte.TryParse(key.GetValue("TaskbarAlphaValue")?.ToString(), out var alpha) ? alpha : null,
                 Flag("TaskbarBorder"), ColorOf("TaskbarBorderColour"),
