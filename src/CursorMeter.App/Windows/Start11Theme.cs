@@ -153,7 +153,11 @@ internal static class Start11Theme
                 || personalize.GetValue("SystemUsesLightTheme") is int light && light != 0)
                 return null;
             using var accent = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent");
-            // The registry holds it as ABGR.
+            // The dark taskbar uses the darker shade of the palette (the sixth of eight RGBA entries), not
+            // the accent itself.
+            if (accent?.GetValue("AccentPalette") is byte[] { Length: >= 24 } palette)
+                return Color.FromRgb(palette[20], palette[21], palette[22]);
+            // Without the palette: StartColorMenu, held as ABGR.
             if (accent?.GetValue("StartColorMenu") is not int value)
                 return null;
             return Color.FromRgb((byte)value, (byte)(value >> 8), (byte)(value >> 16));
