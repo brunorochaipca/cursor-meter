@@ -4,6 +4,9 @@ namespace CursorMeter.Tests;
 
 public sealed class ExtraSpendTests
 {
+    // A fixed midday: with the real clock, the readings of "a few minutes ago" cross into yesterday just after midnight.
+    private static readonly DateTimeOffset Noon = new(new DateTime(2026, 11, 20, 12, 0, 0, DateTimeKind.Local));
+
     [Fact]
     public void Missing_spend_is_not_a_reading()
     {
@@ -42,7 +45,7 @@ public sealed class ExtraSpendTests
     [Fact]
     public void A_jump_after_a_long_gap_still_rises_at_now()
     {
-        var now = DateTimeOffset.Now;
+        var now = Noon;
         var trace = new ExtraSpendTrace();
         trace.Add(now.AddMinutes(-10), 1000);
         Assert.True(trace.Add(now, 1250).Jumped);
@@ -58,7 +61,7 @@ public sealed class ExtraSpendTests
     [Fact]
     public void The_colour_follows_the_room_between_the_morning_and_the_ceiling()
     {
-        var now = DateTimeOffset.Now;
+        var now = Noon;
         var trace = new ExtraSpendTrace();
         trace.Add(now, 1000);
 
@@ -75,7 +78,7 @@ public sealed class ExtraSpendTests
     [Fact]
     public void The_remaining_is_the_ceiling_minus_the_cycle_total_even_when_the_day_list_is_used()
     {
-        var now = DateTimeOffset.Now;
+        var now = Noon;
         var trace = new ExtraSpendTrace();
         trace.Add(now.AddMinutes(-5), 6624); // the cycle total when the day began
         trace.Add(now.AddMinutes(-1), 6900); // and now
@@ -96,7 +99,7 @@ public sealed class ExtraSpendTests
     [Fact]
     public void Without_the_cycle_reading_the_remaining_uses_today_s_charges_and_falls_with_each_charge()
     {
-        var now = DateTimeOffset.Now;
+        var now = Noon;
         var trace = new ExtraSpendTrace();
         var morning = new ExtraCharge(now.AddHours(-3), 200);
         trace.ApplyCharges([morning], now);
@@ -116,7 +119,7 @@ public sealed class ExtraSpendTests
     [Fact]
     public void The_remaining_of_a_cumulative_reading_is_the_ceiling_minus_the_total()
     {
-        var now = DateTimeOffset.Now;
+        var now = Noon;
         var trace = new ExtraSpendTrace();
         trace.Add(now, 6624);
         trace.Add(now.AddSeconds(1), 6724);
@@ -127,7 +130,7 @@ public sealed class ExtraSpendTests
     [Fact]
     public void A_saved_morning_mark_stays_when_the_app_opens_later()
     {
-        var now = DateTimeOffset.Now;
+        var now = Noon;
         var trace = new ExtraSpendTrace(DateOnly.FromDateTime(now.LocalDateTime), 1000);
         var sample = trace.Add(now, 1200);
 
@@ -144,7 +147,7 @@ public sealed class ExtraSpendTests
     [Fact]
     public void A_new_day_or_a_lower_total_starts_the_day_again()
     {
-        var now = DateTimeOffset.Now;
+        var now = Noon;
         var yesterday = new ExtraSpendTrace(DateOnly.FromDateTime(now.AddDays(-1).LocalDateTime), 9000);
         var restarted = yesterday.Add(now, 300);
         Assert.True(restarted.DayChanged);
@@ -163,7 +166,7 @@ public sealed class ExtraSpendTests
     [Fact]
     public void A_minute_with_no_new_spend_is_idle()
     {
-        var now = DateTimeOffset.Now;
+        var now = Noon;
         var trace = new ExtraSpendTrace();
         trace.Add(now.AddMinutes(-3), 1000);
         trace.Add(now.AddMinutes(-2), 1400);
@@ -212,7 +215,7 @@ public sealed class ExtraSpendTests
     [Fact]
     public void Today_charges_are_the_total_and_only_the_last_minute_steps()
     {
-        var now = DateTimeOffset.Now;
+        var now = Noon;
         var trace = new ExtraSpendTrace();
         Assert.False(trace.ApplyCharges([
             new ExtraCharge(now.AddMinutes(-10), 200),
@@ -236,7 +239,7 @@ public sealed class ExtraSpendTests
     [Fact]
     public void A_charge_the_list_reports_late_is_drawn_when_it_is_learnt()
     {
-        var now = DateTimeOffset.Now;
+        var now = Noon;
         var trace = new ExtraSpendTrace();
         var old = new ExtraCharge(now.AddMinutes(-30), 200);
         trace.ApplyCharges([old], now.AddSeconds(-30));
@@ -258,7 +261,7 @@ public sealed class ExtraSpendTests
     [Fact]
     public void A_charge_whose_value_grows_adds_only_the_growth_and_nothing_is_redrawn()
     {
-        var now = DateTimeOffset.Now;
+        var now = Noon;
         var trace = new ExtraSpendTrace();
         var at = now.AddSeconds(-30);
         trace.ApplyCharges([new ExtraCharge(at, 3)], now.AddSeconds(-25));
@@ -280,7 +283,7 @@ public sealed class ExtraSpendTests
     [Fact]
     public void A_list_of_only_the_newest_rows_keeps_the_older_charges()
     {
-        var now = DateTimeOffset.Now;
+        var now = Noon;
         var trace = new ExtraSpendTrace();
         var morning = new ExtraCharge(now.AddHours(-3), 200);
         var noon = new ExtraCharge(now.AddHours(-1), 100);
@@ -313,7 +316,7 @@ public sealed class ExtraSpendTests
     [Fact]
     public void Without_a_minimize_every_consumption_may_open_the_graph()
     {
-        var now = DateTimeOffset.Now;
+        var now = Noon;
         var quiet = new ExtraSpendQuiet();
         var keep = TimeSpan.FromMinutes(2);
 
@@ -325,7 +328,7 @@ public sealed class ExtraSpendTests
     [Fact]
     public void A_minimized_graph_stays_away_until_the_spending_has_been_quiet_for_the_chosen_time()
     {
-        var now = DateTimeOffset.Now;
+        var now = Noon;
         var quiet = new ExtraSpendQuiet();
         var keep = TimeSpan.FromMinutes(2);
         Assert.True(quiet.Jumped(now, keep));
@@ -347,7 +350,7 @@ public sealed class ExtraSpendTests
     [Fact]
     public void Asking_for_the_graph_ends_the_wait_and_the_idle_time_is_counted_from_the_last_consumption()
     {
-        var now = DateTimeOffset.Now;
+        var now = Noon;
         var quiet = new ExtraSpendQuiet();
         var keep = TimeSpan.FromMinutes(2);
         Assert.True(quiet.IdleFor(now) > TimeSpan.FromDays(1));
@@ -363,7 +366,7 @@ public sealed class ExtraSpendTests
     [Fact]
     public void A_charge_stamped_in_the_future_never_hides_the_graph()
     {
-        var now = DateTimeOffset.Now;
+        var now = Noon;
         var trace = new ExtraSpendTrace();
         trace.ApplyCharges([new ExtraCharge(now.AddSeconds(-40), 100)], now);
         trace.ApplyCharges([new ExtraCharge(now.AddSeconds(-40), 100), new ExtraCharge(now.AddSeconds(8), 3)], now);
