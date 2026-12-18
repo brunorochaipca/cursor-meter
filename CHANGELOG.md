@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.5.0 — 18 de Dezembro de 2026
+
+Versão final da 1.5.0 para Windows x64. Reúne as alterações desde a [RC2](https://github.com/brunorochaipca/cursor-meter/releases/tag/v1.5.0-rc.2).
+
+### Start11
+
+- **Esquema Realce:** as barras copiam o tom escuro da cor de destaque do Windows, o mesmo que a barra do Windows usa, e já não ficam pretas.
+- **Barra simples do Start11:** o texto fica legível nos esquemas escuros (por exemplo Brasa) e claros (Claro, Geada), com o texto branco ou quase preto. Os valores quentes mantêm a cor própria.
+- **Cor de janela maximizada:** com ilhas, quando o Start11 muda a cor da barra por haver uma janela maximizada, a ilha do CursorMeter segue-a e o texto adapta-se. Sem o interruptor ligado no Start11, nada muda.
+- **Tema Transparente:** numa barra de tarefas clara, o texto passa a ser escuro.
+- **Tema Escuro:** ao escolhê-lo, repõe a opacidade e as cores do texto. **Seguir o Start11** copia a cor do texto da barra e acompanha as mudanças do Start11 sem reiniciar.
+- **Barra do Windows com ajustes do Start11:** a opção `TaskbarIslands` é ignorada quando a barra do Start11 não está em uso, para não procurar ilhas que não existem.
+
+### Testes automatizados
+
+- Os testes do consumo extra usam uma hora fixa e já não falham nas primeiras horas do dia.
+
+### Validação
+
+- Compilação Release sem erros nem avisos. Passaram os 255 testes automatizados.
+- Testado numa VM com Start11 v3: esquemas Claro, Escuro, Realce, Geada e Brasa, modo só Windows, Windows com ajustes, barra do Start11 com ilhas, e janela maximizada com cor própria (interruptor ligado e desligado).
+- Não testados: a cor com janela maximizada com o desfoque do papel de parede, a transparência própria desse estado (a ilha usa a da ilha normal), o tema Transparente numa barra escura, as barras flutuantes com "Seguir o Start11" e o instalador num Windows sem Start11.
+- Ao arrastar as barras na barra do Start11 sem ilhas, podem cobrir os ícones de Iniciar e Pesquisa. É uma limitação conhecida, por resolver.
+
+[Comparar a RC2 com a 1.5.0](https://github.com/brunorochaipca/cursor-meter/compare/v1.5.0-rc.2...v1.5.0)
 ## 1.5.0-rc.2 — 17 de Dezembro de 2026
 
 Segunda versão candidata à 1.5.0 da edição Mainland para Windows x64. Reúne as alterações desde a [RC1](https://github.com/brunorochaipca/cursor-meter/releases/tag/v1.5.0-rc.1).
