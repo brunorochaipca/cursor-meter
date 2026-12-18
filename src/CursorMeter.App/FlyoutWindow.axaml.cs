@@ -27,7 +27,9 @@ internal sealed partial class FlyoutWindow : Window
     {
         InitializeComponent();
         Width = CardWidth;
-        TransparencyLevelHint = [WindowTransparencyLevel.Mica];
+        // Mica where there is one; otherwise a transparent window, so the card's own rounded corners
+        // show (Windows 10 has no DWM corner preference and would paint the square window behind them).
+        TransparencyLevelHint = [WindowTransparencyLevel.Mica, WindowTransparencyLevel.Transparent];
         RefreshButton.Click += (_, _) => RefreshRequested?.Invoke(this, EventArgs.Empty);
         CheckButton.Click += (_, _) => RefreshRequested?.Invoke(this, EventArgs.Empty);
         DashboardButton.Click += (_, _) => DashboardRequested?.Invoke(this, EventArgs.Empty);
