@@ -153,6 +153,7 @@ internal sealed class TaskbarEmbedder : IDisposable
 
     private Start11Style? _start11Seen;
     private bool _maximisedSeen;
+    private long _lastBackdropRead;
 
     /// <summary>Whether the settings of Start11 changed since the last time they were read here.</summary>
     private bool Start11Changed()
@@ -661,7 +662,14 @@ internal sealed class TaskbarEmbedder : IDisposable
         }
 
         // Read before the bars move: just outside their slot, at the top and bottom edge, where no button sits.
-        _widget.Backdrop = SampleTaskbar(screenSlot);
+        // Reading the screen is slow, so it is not done on every step of a drag, but at most once a second.
+        long now = Environment.TickCount64;
+        if (!_widget.IsDragging && now - _lastBackdropRead >= 1000)
+        {
+            _lastBackdropRead = now;
+            _widget.Backdrop = SampleTaskbar(screenSlot);
+        }
+
         KeepAboveSiblings();
         ShowSlot(local, topmost: false);
     }
