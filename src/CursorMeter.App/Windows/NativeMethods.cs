@@ -368,6 +368,16 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     public static extern int SetWindowRgn(IntPtr hwnd, IntPtr region, bool redraw);
 
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetDC(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    public static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
+
+    /// <summary>The colour at a point as 0x00BBGGRR, or 0xFFFFFFFF when the point is outside the device.</summary>
+    [DllImport("gdi32.dll")]
+    public static extern uint GetPixel(IntPtr dc, int x, int y);
+
     [DllImport("gdi32.dll")]
     public static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
 

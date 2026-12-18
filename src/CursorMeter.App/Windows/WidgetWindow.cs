@@ -81,7 +81,43 @@ internal sealed class WidgetWindow : Window
     public bool IsAlive => !_closed && NativeMethods.IsWindow(Handle);
 
     /// <summary>Set while the window is a child of the taskbar, so Avalonia never restores its popup style.</summary>
-    public bool Embedded { get; set; }
+    public bool Embedded
+    {
+        get => _embedded;
+        set
+        {
+            if (_embedded == value)
+                return;
+            _embedded = value;
+            Redraw();
+        }
+    }
+
+    private bool _embedded;
+    private Color? _backdrop;
+
+    /// <summary>
+    /// The colour of the taskbar around the bars, read from the screen. A child window has no per-pixel
+    /// transparency (Windows 10), so what the box leaves uncovered is painted with it instead of showing black.
+    /// </summary>
+    public Color? Backdrop
+    {
+        get => _backdrop;
+        set
+        {
+            if (_backdrop == value)
+                return;
+            _backdrop = value;
+            if (_embedded)
+                Redraw();
+        }
+    }
+
+    private void Redraw()
+    {
+        _frame = null;
+        UpdateLook();
+    }
 
     /// <summary>Set while the window is drawn over the taskbar, so Avalonia cannot drop it behind the shell.</summary>
     public bool PinTopmost { get; set; }
@@ -151,7 +187,12 @@ internal sealed class WidgetWindow : Window
 
     private void UpdateLook()
     {
-        var frame = BarFrame.Resolve(_settings, _island, _floating, RenderScaling, _plainOnLight);
+        // A child of the taskbar cannot blend with what is behind it, so it is painted over the taskbar's colour.
+        bool solid = _embedded;
+        bool plain = solid && _backdrop is { } sample && _settings.Theme == BarTheme.Transparent
+            ? (0.2126 * sample.R + 0.7152 * sample.G + 0.0722 * sample.B) / 255 > 0.6
+            : _plainOnLight;
+        var frame = BarFrame.Resolve(_settings, _island, _floating, RenderScaling, plain);
         if (frame == _frame)
             return;
 
@@ -166,8 +207,10 @@ internal sealed class WidgetWindow : Window
             ApplyStyle();
         }
 
-        TransparencyLevelHint = frame.Transparent ? [WindowTransparencyLevel.Transparent] : [];
-        Background = frame.Transparent ? Brushes.Transparent : Palette.Background;
+        TransparencyLevelHint = frame.Transparent && !solid ? [WindowTransparencyLevel.Transparent] : [];
+        Background = !frame.Transparent ? Palette.Background
+            : !solid ? Brushes.Transparent
+            : new ImmutableSolidColorBrush(_backdrop ?? (frame.OnLight ? Color.FromRgb(0xF3, 0xF3, 0xF3) : Color.FromRgb(0x10, 0x10, 0x10)));
         _bars.ShowFrame(frame.FillBrush, frame.OutlinePen, frame.Radius, frame.Margin, frame.Inset, frame.Shape);
     }
     public void ShowState(MeterState state)

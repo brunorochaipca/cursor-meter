@@ -660,8 +660,41 @@ internal sealed class TaskbarEmbedder : IDisposable
             return;
         }
 
+        // Read before the bars move: just outside their slot, at the top and bottom edge, where no button sits.
+        _widget.Backdrop = SampleTaskbar(screenSlot);
         KeepAboveSiblings();
         ShowSlot(local, topmost: false);
+    }
+
+    /// <summary>The colour of the taskbar beside <paramref name="slot"/>, or null when it cannot be read.</summary>
+    private static Avalonia.Media.Color? SampleTaskbar(PxRect slot)
+    {
+        var dc = NativeMethods.GetDC(IntPtr.Zero);
+        if (dc == IntPtr.Zero)
+            return null;
+        try
+        {
+            int r = 0, g = 0, b = 0, n = 0;
+            foreach (int x in new[] { slot.Left - 3, slot.Right + 3 })
+            {
+                foreach (int y in new[] { slot.Top + 2, slot.Bottom - 3 })
+                {
+                    uint pixel = NativeMethods.GetPixel(dc, x, y);
+                    if (pixel == 0xFFFFFFFF)
+                        continue;
+                    r += (int)(pixel & 0xFF);
+                    g += (int)((pixel >> 8) & 0xFF);
+                    b += (int)((pixel >> 16) & 0xFF);
+                    n++;
+                }
+            }
+
+            return n == 0 ? null : Avalonia.Media.Color.FromRgb((byte)(r / n), (byte)(g / n), (byte)(b / n));
+        }
+        finally
+        {
+            NativeMethods.ReleaseDC(IntPtr.Zero, dc);
+        }
     }
 
     private void DockOver(PxRect screenSlot, bool lifted)
