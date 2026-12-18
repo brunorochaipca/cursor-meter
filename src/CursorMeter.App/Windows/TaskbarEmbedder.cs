@@ -667,7 +667,15 @@ internal sealed class TaskbarEmbedder : IDisposable
         if (!_widget.IsDragging && now - _lastBackdropRead >= 1000)
         {
             _lastBackdropRead = now;
-            _widget.Backdrop = SampleTaskbar(screenSlot);
+            // With the taskbar hidden (auto-hide) or sliding, its slot is off the screen or over other
+            // windows: reading then would give the wrong colour, so the last good reading is kept.
+            var monitor = NativeMethods.MonitorFromWindow(taskbar, NativeMethods.MonitorDefaultToNearest);
+            var info = NativeMethods.MonitorInfo.Create();
+            bool shown = monitor != IntPtr.Zero && NativeMethods.GetMonitorInfo(monitor, ref info)
+                && taskbarPx.Left >= info.Monitor.Left - 1 && taskbarPx.Right <= info.Monitor.Right + 1
+                && taskbarPx.Top >= info.Monitor.Top - 1 && taskbarPx.Bottom <= info.Monitor.Bottom + 1;
+            if (shown && SampleTaskbar(screenSlot) is { } sample)
+                _widget.Backdrop = sample;
         }
 
         KeepAboveSiblings();
