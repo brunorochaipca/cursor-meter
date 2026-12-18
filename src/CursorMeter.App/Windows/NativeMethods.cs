@@ -132,6 +132,12 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     public static extern bool IsWindowVisible(IntPtr hwnd);
 
+    [DllImport("user32.dll")]
+    public static extern bool IsZoomed(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    public static extern bool IsIconic(IntPtr hwnd);
+
     /// <summary>Only valid for a layered window. <paramref name="flags"/> has 2 (LWA_ALPHA) when <paramref name="alpha"/> applies.</summary>
     [DllImport("user32.dll")]
     public static extern bool GetLayeredWindowAttributes(IntPtr hwnd, out uint colorKey, out byte alpha, out uint flags);

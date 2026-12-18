@@ -152,6 +152,7 @@ internal sealed class TaskbarEmbedder : IDisposable
     }
 
     private Start11Style? _start11Seen;
+    private bool _maximisedSeen;
 
     /// <summary>Whether the settings of Start11 changed since the last time they were read here.</summary>
     private bool Start11Changed()
@@ -159,9 +160,12 @@ internal sealed class TaskbarEmbedder : IDisposable
         if (SettingsStore.Current.Taskbar is not (null or TaskbarKind.Start11))
             return false;
         var now = Start11Theme.Read();
-        if (Equals(now, _start11Seen))
+        // Start11 swaps colour when a window is maximised, which no window event of the taskbar reports.
+        bool maximised = now?.MaxBackground is not null && MaximisedWindowOn(NativeMethods.FindWindow("Shell_TrayWnd", null));
+        if (Equals(now, _start11Seen) && maximised == _maximisedSeen)
             return false;
         _start11Seen = now;
+        _maximisedSeen = maximised;
         return true;
     }
 
@@ -504,6 +508,24 @@ internal sealed class TaskbarEmbedder : IDisposable
     }
 
     private const int DwmaCloaked = 14;
+
+    /// <summary>Whether an ordinary window is maximised on the monitor of <paramref name="taskbar"/>, which is when Start11 swaps to its maximised colour.</summary>
+    private static bool MaximisedWindowOn(IntPtr taskbar)
+    {
+        var monitor = NativeMethods.MonitorFromWindow(taskbar, NativeMethods.MonitorDefaultToNearest);
+        bool found = false;
+        NativeMethods.EnumWindows((window, _) =>
+        {
+            if (!NativeMethods.IsWindowVisible(window) || NativeMethods.IsIconic(window) || !NativeMethods.IsZoomed(window)
+                || (NativeMethods.GetWindowLong(window, NativeMethods.GwlExStyle) & NativeMethods.WsExToolWindow) != 0
+                || IsCloaked(window)
+                || NativeMethods.MonitorFromWindow(window, NativeMethods.MonitorDefaultToNearest) != monitor)
+                return true;
+            found = true;
+            return false;
+        }, IntPtr.Zero);
+        return found;
+    }
 
     /// <summary>The opacity of a layered window, or null when it is not layered or has no opacity set.</summary>
     private static byte? LayerAlpha(IntPtr window)
@@ -1397,7 +1419,8 @@ internal sealed class TaskbarEmbedder : IDisposable
         if (!TaskbarIslands.AreIslands(islands, style.Islands == true))
             return null;
 
-        var look = style.Look(TaskbarIslands.CornerRadius(islands[0].Corner)).At(dpi) with { Shape = TaskbarIslands.ShapeOf(islands[0]) };
+        bool maximised = style.MaxBackground is not null && MaximisedWindowOn(taskbar);
+        var look = style.Look(TaskbarIslands.CornerRadius(islands[0].Corner), maximised).At(dpi) with { Shape = TaskbarIslands.ShapeOf(islands[0]) };
         var slot = TaskbarIslands.BarsSlot(
             taskbarPx,
             islands,

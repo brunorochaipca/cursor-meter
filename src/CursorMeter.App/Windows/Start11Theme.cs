@@ -47,11 +47,13 @@ internal sealed record IslandLook(Color Fill, Color? Outline, double OutlineWidt
 internal sealed record Start11Style(
     bool? Islands, Color? Background, byte? Alpha, bool? Border, Color? Outline, double? Width,
     bool? Glass = null, int? GlassStrength = null, bool LightTheme = false, bool BlurOff = false,
-    Color? Accent = null)
+    Color? Accent = null, Color? MaxBackground = null)
 {
-    public IslandLook Look(double radius)
+    /// <param name="radius">Radius of the rounded corners in screen pixels.</param>
+    /// <param name="maximised">A window is maximised, so the island takes the colour Start11 chose for that state, when it chose one.</param>
+    public IslandLook Look(double radius, bool maximised = false)
     {
-        var rgb = Background ?? AutomaticBackground;
+        var rgb = maximised && MaxBackground is { } max ? max : Background ?? AutomaticBackground;
         Color? outline = null;
         int strength = GlassStrength ?? Start11Defaults.DefaultGlassStrength;
         bool glass = Glass == true;
@@ -198,7 +200,8 @@ internal static class Start11Theme
                 Number("RimLightStrength") is { } strength ? Start11Defaults.GlassStrengthOf(strength) : null,
                 SystemUsesLightTheme(),
                 Flag("TaskbarDisallowBlur") == true,
-                SystemAccent());
+                SystemAccent(),
+                Flag("S11_MaxColourOn") == true ? ColorOf("S11_MaxColour") : null);
         }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
