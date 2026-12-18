@@ -154,6 +154,7 @@ internal sealed class TaskbarEmbedder : IDisposable
     private Start11Style? _start11Seen;
     private bool _maximisedSeen;
     private long _lastBackdropRead;
+    private bool _taskbarWasShown;
 
     /// <summary>Whether the settings of Start11 changed since the last time they were read here.</summary>
     private bool Start11Changed()
@@ -664,9 +665,8 @@ internal sealed class TaskbarEmbedder : IDisposable
         // Read before the bars move: just outside their slot, at the top and bottom edge, where no button sits.
         // Reading the screen is slow, so it is not done on every step of a drag, but at most once a second.
         long now = Environment.TickCount64;
-        if (!_widget.IsDragging && now - _lastBackdropRead >= 1000)
+        if (!_widget.IsDragging)
         {
-            _lastBackdropRead = now;
             // With the taskbar hidden (auto-hide) or sliding, its slot is off the screen or over other
             // windows: reading then would give the wrong colour, so the last good reading is kept.
             var monitor = NativeMethods.MonitorFromWindow(taskbar, NativeMethods.MonitorDefaultToNearest);
@@ -674,8 +674,15 @@ internal sealed class TaskbarEmbedder : IDisposable
             bool shown = monitor != IntPtr.Zero && NativeMethods.GetMonitorInfo(monitor, ref info)
                 && taskbarPx.Left >= info.Monitor.Left - 1 && taskbarPx.Right <= info.Monitor.Right + 1
                 && taskbarPx.Top >= info.Monitor.Top - 1 && taskbarPx.Bottom <= info.Monitor.Bottom + 1;
-            if (shown && SampleTaskbar(screenSlot) is { } sample)
-                _widget.Backdrop = sample;
+            // Read at once when the taskbar has just come back, otherwise at most once a second.
+            bool justShown = shown && !_taskbarWasShown;
+            _taskbarWasShown = shown;
+            if (shown && (justShown || now - _lastBackdropRead >= 1000))
+            {
+                _lastBackdropRead = now;
+                if (SampleTaskbar(screenSlot) is { } sample)
+                    _widget.Backdrop = sample;
+            }
         }
 
         KeepAboveSiblings();
